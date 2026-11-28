@@ -1,0 +1,2 @@
+# One phishing hostname per line. Subdomains of listed hosts are also blocked.
+# Keep this local, reviewed, and current; no threat entries are bundled by default.

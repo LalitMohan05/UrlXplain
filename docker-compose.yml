@@ -22,6 +22,8 @@ services:
       PYTHONPATH: /app
       URLXPLAIN_DATA_DIR: /app/data
       URLXPLAIN_TRUSTED_DOMAINS: ${URLXPLAIN_TRUSTED_DOMAINS:-}
+      URLXPLAIN_BLOCKLIST_PATH: /app/data/phishing_hosts.txt
+      GOOGLE_SAFE_BROWSING_API_KEY: ${GOOGLE_SAFE_BROWSING_API_KEY:-}
     volumes:
       - ./data:/app/data:z
       - ml_artifacts:/app/artifacts

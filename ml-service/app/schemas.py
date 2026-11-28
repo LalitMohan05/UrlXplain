@@ -35,3 +35,6 @@ class PredictionResponse(BaseModel):
     model_used: str
     extracted_features: dict[str, float]
     top_indicators: list[Indicator]
+    decision_confidence: str | None = None
+    reputation_status: str | None = None
+    reputation_source: str | None = None
