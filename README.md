@@ -1,0 +1,135 @@
+# UrlXplain — Explainable Phishing URL Detection
+
+UrlXplain is a four-service local research application for URL risk classification. It extracts the same deterministic lexical URL features for training and live scans, compares Logistic Regression, Random Forest, and XGBoost, returns feature-level explanations, persists scans in PostgreSQL, and provides a responsive dashboard and optional Chrome extension.
+
+> **Important:** this is a research/awareness tool, not a guarantee of safety and not a replacement for browser, endpoint, or email security controls. Use only datasets you are authorized to process.
+
+## Architecture and ports
+
+| Component | Technology | Port | Responsibility |
+|---|---|---:|---|
+| Frontend | React + Vite build, Nginx runtime | 3000 | Scanner, model/evaluation views, robustness and scan history |
+| Backend | Java 17, Spring Boot 3, Spring Data JPA | 8080 | Validates scans, calls ML service, stores/query scan records, analytics |
+| ML service | Python 3.11, FastAPI, pandas, scikit-learn, XGBoost | 8000 | Feature extraction, training, scoring, evaluation and explanations |
+| Database | PostgreSQL 16 | 5432 | Persistent scan history |
+
+```mermaid
+flowchart LR
+  Browser[Dashboard / Chrome extension] --> Backend[Spring Boot API]
+  Backend --> Database[(PostgreSQL)]
+  Backend --> ML[FastAPI ML service]
+  ML --> Artifacts[Model and evaluation artifacts]
+  ML --> Data[PhiUSIIL or generated sample data]
+```
+
+The key HTTP routes are `POST /api/v1/scans`, `GET /api/v1/scans`, `GET /api/v1/analytics/summary`, `GET /api/v1/models/evaluation`, and `GET /api/v1/health` on the backend. The ML service exposes `POST /api/ml/predict`, `GET /api/ml/evaluation`, `POST /api/ml/retrain`, and `GET /api/ml/health`.
+
+## Run with Docker Compose
+
+Requirements: Docker Engine and Docker Compose v2. The ML image uses Python 3.11. For a local Python install, use Python 3.11 with the pinned requirements (very new interpreter releases may not yet have compatible scientific-package wheels).
+
+```sh
+cp .env.example .env
+# Change POSTGRES_PASSWORD if exposing the database beyond localhost.
+# Change POSTGRES_PORT if host port 5432 is already occupied.
+docker compose up --build
+```
+
+Open `http://localhost:3000`. The first ML service startup creates a deterministic URL sample dataset if no CSV exists, trains the three available models, selects the holdout F1 winner, and writes model/evaluation artifacts to the persistent `ml_artifacts` volume. PostgreSQL data is persisted in `postgres_data`. Startup can take a few minutes while Python dependencies are installed and the first model training run finishes.
+
+Stop services with `docker compose down`; use `docker compose down -v` only if you also intend to erase the database and model artifacts.
+
+## Dataset setup and training
+
+Place the official PhiUSIIL CSV at `data/PhiUSIIL_Phishing_URL_Dataset.csv` (or `data/phiusiil.csv`) before starting the ML service. The raw-URL mode recognizes columns named `URL`, `url`, `WebsiteURL`, `website_url`, `URLAddress`, or `url_address`; features are then recomputed with `app/features.py` so training and live inference use the identical 25-feature schema. Labels are interpreted as `1 = legitimate`, `0 = phishing`; recognized label columns include `label`, `Label`, `CLASS_LABEL`, `class_label`, `status`, `target`, and `phishing`.
+
+When no raw URL column is available, the loader maps only URL-derived numeric fields into the same model schema. Exact numeric fallback mapping:
+
+| Shared feature | PhiUSIIL input column candidates |
+|---|---|
+| `url_length` | `URLLength`, `url_length` |
+| `domain_length` | `DomainLength`, `domain_length` |
+| `tld_length` | `TLDLength`, `tld_length` |
+| `is_https` | `IsHTTPS`, `is_https` |
+| `num_subdomains` | `NoOfSubDomain`, `NoOfSubdomains`, `num_subdomains` |
+| `num_dots` | `NoOfDotsInURL`, `num_dots` |
+| `num_hyphens` | `NoOfHyphenInURL`, `num_hyphens` |
+| `num_underscores` | `NoOfUnderScoreInURL`, `num_underscores` |
+| `num_slashes` | `NoOfSlashInURL`, `num_slashes` |
+| `num_digits` | `NoOfDegitsInURL`, `NoOfDigitsInURL`, `num_digits` |
+| `num_query_params` | `NoOfQueryParameters`, `num_query_params` |
+| `num_ampersands` | `NoOfAmpersandInURL`, `num_ampersands` |
+| `has_ip_address` | `IsDomainIP`, `has_ip_address` |
+| `has_punycode` | `HasPunycode`, `has_punycode` |
+
+Unmapped lexical features are set to zero in numeric fallback mode. Page/source-code fields, semantic similarity scores, and HTML-derived features are deliberately excluded. Verify the source dataset's label encoding before use; this application follows PhiUSIIL's stated convention (legitimate 1, phishing 0).
+
+Generate development data or train explicitly:
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+pip install -r ml-service/requirements.txt
+cd ml-service
+python scripts/generate_sample_data.py --output ../data/sample_urls.csv --rows 1200
+python -m app.train --dataset ../data/sample_urls.csv --sample-size 800
+python -m app.evaluate
+# With an optional labeled external CSV:
+python -m app.evaluate --external-dataset ../data/external_urls.csv
+```
+
+Sample data is deterministic and intended only for smoke tests and interface development; it is not a meaningful benchmark.
+
+## Run locally without Docker
+
+1. Start PostgreSQL 16 and create database/user credentials matching the values in `backend/src/main/resources/application.properties` or override `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`.
+2. Start the ML service:
+   ```sh
+   cd ml-service
+   python -m venv .venv && . .venv/bin/activate
+   pip install -r requirements.txt
+   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   ```
+3. Start the Java API in another shell:
+   ```sh
+   cd backend
+   mvn spring-boot:run
+   ```
+4. Start the dashboard in a third shell:
+   ```sh
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   The Vite dev server listens on port 3000 and calls `http://localhost:8080/api/v1`. Set `VITE_API_URL` to change that URL.
+
+## Chrome extension
+
+1. Start the backend and ML service (the extension submits scans through the backend at `http://localhost:8080/api/v1`).
+2. In Chrome, open `chrome://extensions` and enable **Developer mode**.
+3. Choose **Load unpacked** and select this repository's `extension/` directory.
+4. Pin **UrlXplain URL Security**, open a website, and click the extension. It will populate the active tab URL; click **Scan** to submit it.
+5. The popup's **BACKEND API URL** field lets you configure a different backend base URL; the value is synced in Chrome storage. Enable **Navigation protection** to check completed HTTP(S) navigations and inject a warning banner when the returned verdict is Phishing with High risk. The extension requests access to visited pages for this optional behavior; disable the toggle when it is not wanted.
+
+## API examples
+
+```sh
+curl -s http://localhost:8080/api/v1/health
+curl -s -X POST http://localhost:8080/api/v1/scans \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"http://secure-login.example.xyz/verify?token=123","source":"WEB_DASHBOARD"}'
+curl -s 'http://localhost:8080/api/v1/scans?page=0&size=20'
+curl -s http://localhost:8080/api/v1/models/evaluation
+```
+
+The prediction response contains the normalized URL, `prediction` (`Legitimate` or `Phishing`), label, phishing probability, risk score/level, model name, all extracted features, and top human-readable indicators. Comparison metrics treat phishing as the positive class, so confusion-matrix TP/FP/TN/FN are in phishing-positive order. A scan's source is `WEB_DASHBOARD` or `CHROME_EXTENSION`.
+
+## Tests
+
+```sh
+cd ml-service && python -m pytest -q
+cd ../backend && mvn test
+cd ../frontend && npm run build
+```
+
+The Python suite exercises feature shape/determinism, API contract and validation, and URL perturbations. Java tests cover malformed URL rejection, ML invocation and persistence behavior. Tests may train the small generated dataset on initial ML startup.

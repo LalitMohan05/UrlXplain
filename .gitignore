@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+.pip-cache/
+ml-service/.venv/
+ml-service/.pip-cache/
+ml-service/artifacts/*.joblib
+ml-service/artifacts/*.json
+
+# Node
+node_modules/
+.npm-cache/
+frontend/node_modules/
+frontend/.npm-cache/
+frontend/dist/
+
+# Java / Maven
+backend/target/
+
+# Local config and data
+.env
+data/*.csv
+*.log
