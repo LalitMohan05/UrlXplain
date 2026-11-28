@@ -132,4 +132,6 @@ cd ../backend && mvn test
 cd ../frontend && npm run build
 ```
 
-The Python suite exercises feature shape/determinism, API contract and validation, and URL perturbations. Java tests cover malformed URL rejection, ML invocation and persistence behavior. Tests may train the small generated dataset on initial ML startup.
+The Python suite covers shared feature extraction, prediction validation and response consistency, URL perturbations, raw-URL and PhiUSIIL numeric-column loading, class-stratified sampling, cross-dataset metrics, and evaluation/error-analysis structure. Java tests cover request validation, ML client failures, and scan persistence behavior. Tests may train the generated sample dataset on initial ML startup when no saved artifact exists.
+
+GitHub Actions runs the Python suite, Spring Boot tests, frontend production build, and Chrome extension JavaScript syntax checks on pushes and pull requests targeting `main` (`.github/workflows/ci.yml`).
