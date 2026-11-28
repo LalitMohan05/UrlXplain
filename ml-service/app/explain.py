@@ -19,7 +19,7 @@ DESCRIPTIONS = {
  "special_char_ratio": ("special character ratio", ""), "domain_entropy": ("domain character entropy", ""),
  "has_suspicious_tokens": ("suspicious security-related wording", ""), "is_shortened_url": ("known URL shortener", ""), "has_punycode": ("internationalized punycode domain", "")}
 
-def explain(model, scaler, features: dict[str, float], phishing_probability: float, top_n: int = 5) -> list[dict]:
+def explain(model, scaler, features: dict[str, float], phishing_probability: float, top_n: int = 5, baseline: dict[str, float] | None = None) -> list[dict]:
     names = FEATURE_NAMES
     vector = [features[n] for n in names]
     named_steps = getattr(model, "named_steps", {})
@@ -45,24 +45,35 @@ def explain(model, scaler, features: dict[str, float], phishing_probability: flo
                 else:
                     contributions = [-float(v) for v in values]
         except Exception:
-            weights = estimator.feature_importances_
-            center = getattr(scaler, "mean_", [0.0] * len(names)) if scaler is not None else [0.0] * len(names)
-            contributions = [float(w * (v-c)) for w,v,c in zip(weights, vector, center)]
+            # Feature importance has no direction. Estimate signed local impact by
+            # replacing one feature at a time with its training-set median.
+            reference = baseline or {}
+            reference_vector = [float(reference.get(name, 0.0)) for name in names]
+            classes = list(getattr(estimator, "classes_", [0, 1]))
+            legitimate_index = classes.index(1) if 1 in classes else 1
+            def phishing_probability_for(values):
+                return 1.0 - float(estimator.predict_proba([values])[0][legitimate_index])
+            current_probability = phishing_probability_for(vector)
+            contributions = []
+            for index, name in enumerate(names):
+                reference_row = list(vector)
+                reference_row[index] = reference_vector[index]
+                contributions.append(current_probability - phishing_probability_for(reference_row))
     else:
         contributions = [0.0] * len(names)
-    if not any(abs(x) > 1e-9 for x in contributions):
-        for i,n in enumerate(names):
-            if n in ("has_ip_address", "has_suspicious_tokens", "is_shortened_url", "has_punycode"):
-                contributions[i] = features[n] * (1 if phishing_probability >= .5 else -1)
     result=[]
     for i in sorted(range(len(names)), key=lambda j: abs(contributions[j]), reverse=True)[:top_n]:
         name=names[i]; value=features[name]; impact=contributions[i]
         risk_direction = "increased" if impact >= 0 else "reduced"
-        # Probability-based models don't always give a meaningful signed scale for tree feature importance.
         direction = "phishing" if impact >= 0 else "legitimate"
         label, unit = DESCRIPTIONS[name]
         shown = int(value) if value.is_integer() else round(value, 3)
-        magnitude = "High" if value > 80 and name.endswith("length") else ("Present" if value >= 1 and name.startswith("has_") else str(shown))
-        reason = f"{magnitude} {label} ({shown}{(' ' + unit) if unit else ''}) {risk_direction} phishing risk"
+        if name == "is_https":
+            shown_value = "enabled" if value else "disabled"
+        elif name in ("has_ip_address", "has_port", "has_suspicious_tokens", "is_shortened_url", "has_punycode"):
+            shown_value = "present" if value else "not present"
+        else:
+            shown_value = f"{shown} {unit}" if unit else str(shown)
+        reason = f"{label.capitalize()} is {shown_value}; this {risk_direction} phishing risk."
         result.append({"feature":name,"value":shown,"impact":round(float(impact),5),"direction":direction,"reason":reason})
     return result

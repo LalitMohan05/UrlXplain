@@ -68,7 +68,7 @@ def train(csv_path: str|Path, sample_size: int|None=None):
         tn,fp,fn,tp=confusion_matrix(true_phishing,pred_phishing,labels=[0,1]).ravel()
         metrics[name]={"accuracy":float(accuracy_score(true_phishing,pred_phishing)),"precision":float(precision_score(true_phishing,pred_phishing,zero_division=0)),"recall":float(recall_score(true_phishing,pred_phishing,zero_division=0)),"f1":float(f1_score(true_phishing,pred_phishing,zero_division=0)),"roc_auc":float(roc_auc_score(true_phishing,phishing_probs)) if yte.nunique()==2 else 0.0,"confusion_matrix":{"tp":int(tp),"fp":int(fp),"tn":int(tn),"fn":int(fn)}}
     best=max(metrics,key=lambda k:metrics[k]["f1"])
-    bundle={"model":trained[best],"models":trained,"model_name":best,"feature_names":FEATURE_NAMES,"scaler":trained[best].named_steps["standardscaler"] if hasattr(trained[best],"named_steps") else None}
+    bundle={"model":trained[best],"models":trained,"model_name":best,"feature_names":FEATURE_NAMES,"feature_baseline":X.median().to_dict(),"scaler":trained[best].named_steps["standardscaler"] if hasattr(trained[best],"named_steps") else None}
     joblib.dump(bundle,ARTIFACTS/"model.joblib")
     report={"dataset":str(csv_path),"source_mode":mode,"rows":int(len(X)),"features":FEATURE_NAMES,"best_model":best,"models":metrics,"cross_dataset":[],"robustness":{},"error_analysis":{"false_positives":[],"false_negatives":[]}}
     (ARTIFACTS/"evaluation.json").write_text(json.dumps(report,indent=2))
@@ -82,7 +82,7 @@ def train(csv_path: str|Path, sample_size: int|None=None):
         if predicted != actual:
             url=str(raw_df.loc[idx,raw_url_col]) if raw_url_col else ""
             feature_values={name:float(value) for name,value in row.to_dict().items()}
-            indicators=explain(trained[best],bundle.get("scaler"),feature_values,1-pr)
+            indicators=explain(trained[best],bundle.get("scaler"),feature_values,1-pr,baseline=bundle.get("feature_baseline"))
             errors.append({"url":url,"actual":"Legitimate" if actual else "Phishing","predicted":"Legitimate" if predicted else "Phishing","phishing_probability":1-pr,"features":feature_values,"top_driving_features":indicators})
     report["error_analysis"]={"false_positives":[e for e in errors if e["actual"]=="Legitimate"],"false_negatives":[e for e in errors if e["actual"]=="Phishing"]}
     (ARTIFACTS/"evaluation.json").write_text(json.dumps(report,indent=2))

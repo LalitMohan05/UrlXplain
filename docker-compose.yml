@@ -21,6 +21,7 @@ services:
     environment:
       PYTHONPATH: /app
       URLXPLAIN_DATA_DIR: /app/data
+      URLXPLAIN_TRUSTED_DOMAINS: ${URLXPLAIN_TRUSTED_DOMAINS:-}
     volumes:
       - ./data:/app/data:z
       - ml_artifacts:/app/artifacts

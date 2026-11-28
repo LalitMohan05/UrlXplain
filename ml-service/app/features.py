@@ -1,8 +1,8 @@
 """Deterministic lexical URL feature extraction shared by training and inference."""
 from __future__ import annotations
-import ipaddress, math, re
+import ipaddress, math, os, re
 from collections import Counter
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 FEATURE_NAMES = ["url_length", "domain_length", "tld_length", "path_length", "query_length", "has_ip_address", "is_https", "has_port", "num_subdomains", "num_dots", "num_hyphens", "num_underscores", "num_slashes", "num_digits", "num_special_chars", "num_query_params", "num_ampersands", "num_at_symbols", "num_percent_encoded", "digit_letter_ratio", "special_char_ratio", "domain_entropy", "has_suspicious_tokens", "is_shortened_url", "has_punycode"]
 SUSPICIOUS_TOKENS = ("login", "verify", "update", "secure", "account", "banking", "signin", "confirm", "paypal", "wp-admin")
@@ -17,8 +17,42 @@ def normalize_url(url: str) -> str:
         value = "http://" + value
     return value
 
+
+DEFAULT_TRUSTED_HOSTS = frozenset({
+    "amazon.com", "apple.com", "example.com", "github.com", "google.com",
+    "leetcode.com", "microsoft.com", "mozilla.org", "python.org",
+    "reddit.com", "stackoverflow.com", "wikipedia.org", "youtube.com",
+})
+
+def trusted_host(url: str) -> str | None:
+    """Return a configured exact trusted hostname, if the URL is an ordinary web URL."""
+    try:
+        parts = urlsplit(normalize_url(url))
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme.lower() != "https" or parts.username or parts.password or port not in (None, 443):
+        return None
+    host = host.removeprefix("www.")
+    configured = os.getenv("URLXPLAIN_TRUSTED_DOMAINS", "").strip()
+    trusted = (
+        {item.strip().lower().rstrip(".").removeprefix("www.") for item in configured.split(",") if item.strip()}
+        if configured else DEFAULT_TRUSTED_HOSTS
+    )
+    return host if host in trusted else None
+
 def extract_features(url: str) -> dict[str, float]:
     raw = normalize_url(url)
+    parts = urlsplit(raw)
+    # Treat www-prefixed and bare root homepages as equivalent model inputs.
+    # Keep the API's normalized_url unchanged; this only canonicalizes model features.
+    netloc = parts.netloc
+    authority_start = netloc.rfind("@") + 1
+    if netloc[authority_start:].lower().startswith("www."):
+        netloc = netloc[:authority_start] + netloc[authority_start + 4:]
+    parts = parts._replace(netloc=netloc, path=parts.path or "/")
+    raw = urlunsplit(parts)
     parts = urlsplit(raw)
     host = (parts.hostname or "").lower().rstrip(".")
     try:
