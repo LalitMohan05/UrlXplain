@@ -6,7 +6,7 @@
 - Paper: Schvartzman et al., [“A New Dataset and Methodology for Malicious URL Classification”](https://arxiv.org/abs/2501.00356).
 - Dataset card license: CC BY-NC 4.0. This evaluation is for non-commercial research; cite the authors/dataset and do not redistribute the raw file. Confirm publication reuse with a supervisor or librarian if the paper or venue has commercial terms; this is not legal advice.
 - Downloaded file: `data/external/DeepURLBench/urls_without_dns.parquet` (ignored by Git).
-- The file is Parquet data, not an executable. Hugging Face marks the data files “unsafe”; because rows contain real malicious URLs, the file was treated as untrusted data. We only read it locally, never opened, resolved, or contacted any listed URL. The downloaded file SHA-256, `f39c11f915169accf5bd8e553026cd006f7b93de7da0f914a36ee309f7f4dfce`, matches the official download endpoint's ETag.
+- The file is Parquet data, not an executable. Hugging Face marks the data files “unsafe,” but the page does not state the scanner's reason; we therefore treated this file as untrusted data. We only read it locally, never opened, resolved, or contacted any listed URL. The downloaded file SHA-256, `f39c11f915169accf5bd8e553026cd006f7b93de7da0f914a36ee309f7f4dfce`, matches the official download endpoint's ETag.
 
 ## Dataset metadata scan
 
