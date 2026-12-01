@@ -22,4 +22,5 @@ backend/target/
 # Local config and data
 .env
 data/*.csv
+data/external/
 *.log
