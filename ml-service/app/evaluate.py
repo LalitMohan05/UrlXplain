@@ -1,15 +1,32 @@
 from __future__ import annotations
-import argparse, hashlib, ipaddress, json, platform, random
+
+import argparse
+import hashlib
+import ipaddress
+import json
+import platform
+import random
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+
 import joblib
-import numpy as np, pandas as pd
+import numpy as np
+import pandas as pd
 from sklearn.base import clone
-from sklearn.metrics import accuracy_score,precision_score,recall_score,f1_score,roc_auc_score,confusion_matrix,brier_score_loss
+from sklearn.metrics import (
+    accuracy_score,
+    brier_score_loss,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
+
 from .features import FEATURE_NAMES, extract_features, normalize_url
-from .train import load_dataset, ARTIFACTS, URL_CANDIDATES, build_models
+from .train import ARTIFACTS, URL_CANDIDATES, build_models, load_dataset
 
 def perturb_url(url:str, rng:random.Random|None=None)->list[tuple[str,str]]:
     rng=rng or random.Random(7); n=normalize_url(url); parts=urlsplit(n)
@@ -115,6 +132,69 @@ def _cross_validation_report(X, y, splitter, groups=None, domain_disjoint=False)
     return report,out_of_fold
 
 
+def _domain_clustered_f1_intervals(actual_by_seed, groups, random_probabilities, grouped_probabilities, model_names, repetitions=1000, seed=2026):
+    """Paired percentile bootstrap of F1, resampling whole registered domains."""
+    domain_codes, domain_names = pd.factorize(np.asarray(groups), sort=True)
+    n_domains = len(domain_names)
+    if n_domains < 2:
+        raise ValueError("Domain-cluster bootstrap requires at least two registered domains")
+
+    repeated_domain_codes = np.tile(domain_codes, len(actual_by_seed))
+    actual = np.concatenate([labels for _, labels in actual_by_seed])
+    actual_positive = actual == 1
+    actual_negative = actual == 0
+    if len(actual) != len(repeated_domain_codes):
+        raise ValueError("Domain groups and repeated out-of-fold labels are misaligned")
+
+    rng = np.random.default_rng(seed)
+    comparison = {}
+    for name in model_names:
+        random_scores = np.concatenate([random_probabilities[run_seed][name] for run_seed, _ in actual_by_seed])
+        grouped_scores = np.concatenate([grouped_probabilities[run_seed][name] for run_seed, _ in actual_by_seed])
+        if len(random_scores) != len(actual) or len(grouped_scores) != len(actual):
+            raise ValueError("Domain groups and repeated out-of-fold scores are misaligned")
+
+        counts = []
+        for scores in (random_scores, grouped_scores):
+            predictions = (scores >= .5).astype(int)
+            per_domain = np.column_stack([
+                np.bincount(repeated_domain_codes, weights=actual_positive & (predictions == 1), minlength=n_domains),
+                np.bincount(repeated_domain_codes, weights=actual_negative & (predictions == 1), minlength=n_domains),
+                np.bincount(repeated_domain_codes, weights=actual_positive & (predictions == 0), minlength=n_domains),
+            ])
+            counts.append(per_domain)
+
+        bootstrap_f1 = np.empty((repetitions, 2), dtype=float)
+        for iteration in range(repetitions):
+            sampled = rng.integers(0, n_domains, size=n_domains)
+            multiplicities = np.bincount(sampled, minlength=n_domains)
+            for protocol_index, per_domain in enumerate(counts):
+                tp, fp, fn = multiplicities @ per_domain
+                denominator = 2 * tp + fp + fn
+                bootstrap_f1[iteration, protocol_index] = 2 * tp / denominator if denominator else 0.0
+
+        difference = bootstrap_f1[:, 1] - bootstrap_f1[:, 0]
+        comparison[name] = {
+            "random_f1_ci95": [float(value) for value in np.percentile(bootstrap_f1[:, 0], [2.5, 97.5])],
+            "registered_domain_disjoint_f1_ci95": [float(value) for value in np.percentile(bootstrap_f1[:, 1], [2.5, 97.5])],
+            "domain_disjoint_minus_random_f1_ci95": [float(value) for value in np.percentile(difference, [2.5, 97.5])],
+            "bootstrap_point_estimates": {
+                "random_f1": float(_research_metrics(actual, random_scores)["f1"]),
+                "registered_domain_disjoint_f1": float(_research_metrics(actual, grouped_scores)["f1"]),
+                "difference": float(_research_metrics(actual, grouped_scores)["f1"] - _research_metrics(actual, random_scores)["f1"]),
+            },
+        }
+    return {
+        "method": "paired percentile bootstrap resampling registered domains with replacement; all URLs and repeats for a sampled domain remain together",
+        "unit": "registered domain (eTLD+1)",
+        "repetitions": repetitions,
+        "random_seed": seed,
+        "confidence_level": 0.95,
+        "note": "Intervals quantify domain-sampling uncertainty conditional on the repeated out-of-fold predictions; they do not capture all model-training or dataset-source uncertainty.",
+        "models": comparison,
+    }
+
+
 def _combine_cv_runs(runs, probabilities_by_seed, actual_by_seed):
     model_names=list(runs[0]["models"])
     metric_names=["accuracy","precision","recall","f1","roc_auc","brier_score"]
@@ -148,11 +228,13 @@ def _combine_cv_runs(runs, probabilities_by_seed, actual_by_seed):
     return combined
 
 
-def run_research_evaluation(dataset: str|Path, folds: int=5, output: str|Path|None=None, repeats: int=3):
+def run_research_evaluation(dataset: str|Path, folds: int=5, output: str|Path|None=None, repeats: int=3, bootstrap_repetitions: int=1000):
     if folds<2:
         raise ValueError("Research evaluation requires at least two folds")
     if repeats<1:
         raise ValueError("Research evaluation requires at least one repeat")
+    if bootstrap_repetitions<100:
+        raise ValueError("Domain bootstrap requires at least 100 repetitions")
     X,y,mode=load_dataset(dataset)
     if y.nunique()!=2:
         raise ValueError("Research evaluation requires both legitimate and phishing labels")
@@ -204,6 +286,10 @@ def run_research_evaluation(dataset: str|Path, folds: int=5, output: str|Path|No
         "software_versions":_software_versions(),
         "random_stratified":_combine_cv_runs(random_runs,random_probabilities,actual_by_seed),
         "registered_domain_disjoint":_combine_cv_runs(grouped_runs,grouped_probabilities,actual_by_seed),
+        "domain_cluster_bootstrap_f1":_domain_clustered_f1_intervals(
+            actual_by_seed, groups.to_numpy(), random_probabilities, grouped_probabilities,
+            list(random_runs[0]["models"]), repetitions=bootstrap_repetitions,
+        ),
         "grouping_method":"eTLD+1 from tldextract's bundled Public Suffix List; no network fetch",
     }
     destination=Path(output) if output else ARTIFACTS/"research_evaluation.json"
@@ -238,9 +324,10 @@ if __name__=="__main__":
     p.add_argument("--research-dataset")
     p.add_argument("--folds",type=int,default=5)
     p.add_argument("--repeats",type=int,default=3)
+    p.add_argument("--bootstrap-repetitions",type=int,default=1000)
     p.add_argument("--output")
     a=p.parse_args()
     if a.research_dataset:
-        print(json.dumps(run_research_evaluation(a.research_dataset,folds=a.folds,output=a.output,repeats=a.repeats),indent=2))
+        print(json.dumps(run_research_evaluation(a.research_dataset,folds=a.folds,output=a.output,repeats=a.repeats,bootstrap_repetitions=a.bootstrap_repetitions),indent=2))
     else:
         print(json.dumps(evaluate(a.external_dataset),indent=2))

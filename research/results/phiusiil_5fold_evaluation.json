@@ -576,7 +576,7 @@
             "recall": 0.9684481648422408,
             "f1": 0.9777955591118224,
             "roc_auc": 0.9917728026324758,
-            "brier_score": 0.016099552749442605,
+            "brier_score": 0.0160995527494426,
             "confusion_matrix": {
               "tp": 19552,
               "fp": 251,
@@ -618,7 +618,7 @@
             "recall": 0.96854722868889,
             "f1": 0.97750449910018,
             "roc_auc": 0.9913802589261548,
-            "brier_score": 0.016587683624637396,
+            "brier_score": 0.016587683624637393,
             "confusion_matrix": {
               "tp": 19554,
               "fp": 265,
@@ -840,7 +840,7 @@
         },
         "brier_score": {
           "mean": 0.016242909644803644,
-          "std": 0.00039418530629254257
+          "std": 0.00039418530629254246
         }
       },
       "per_seed_pooled_oof": [
@@ -1829,7 +1829,7 @@
             "recall": 0.9634860050890586,
             "f1": 0.973174414495454,
             "roc_auc": 0.9890063573956822,
-            "brier_score": 0.016827997245765145,
+            "brier_score": 0.01682799724576515,
             "confusion_matrix": {
               "tp": 15146,
               "fp": 261,
@@ -1913,7 +1913,7 @@
             "recall": 0.962201880565415,
             "f1": 0.97295595504203,
             "roc_auc": 0.9885323036708564,
-            "brier_score": 0.017455560443786645,
+            "brier_score": 0.017455560443786648,
             "confusion_matrix": {
               "tp": 15452,
               "fp": 252,
@@ -2018,7 +2018,7 @@
             "recall": 0.9648485558615033,
             "f1": 0.9741511889270081,
             "roc_auc": 0.9896536783146715,
-            "brier_score": 0.01704223189593441,
+            "brier_score": 0.017042231895934415,
             "confusion_matrix": {
               "tp": 16469,
               "fp": 274,
@@ -2156,7 +2156,7 @@
         },
         "brier_score": {
           "mean": 0.01828474515063052,
-          "std": 0.0026419559255020956
+          "std": 0.002641955925502095
         }
       },
       "per_seed_pooled_oof": [
@@ -2688,6 +2688,73 @@
           "fp": 3015,
           "tn": 401535,
           "fn": 12693
+        }
+      }
+    }
+  },
+  "domain_cluster_bootstrap_f1": {
+    "method": "paired percentile bootstrap resampling registered domains with replacement; all URLs and repeats for a sampled domain remain together",
+    "unit": "registered domain (eTLD+1)",
+    "repetitions": 1000,
+    "random_seed": 2026,
+    "confidence_level": 0.95,
+    "note": "Intervals quantify domain-sampling uncertainty conditional on the repeated out-of-fold predictions; they do not capture all model-training or dataset-source uncertainty.",
+    "models": {
+      "Logistic Regression": {
+        "random_f1_ci95": [
+          0.9610926451574952,
+          0.9722982641192346
+        ],
+        "registered_domain_disjoint_f1_ci95": [
+          0.9562727134631188,
+          0.9711307862519262
+        ],
+        "domain_disjoint_minus_random_f1_ci95": [
+          -0.005160079746986687,
+          8.839438866949905e-05
+        ],
+        "bootstrap_point_estimates": {
+          "random_f1": 0.9668726728340563,
+          "registered_domain_disjoint_f1": 0.9647342987088368,
+          "difference": -0.0021383741252195554
+        }
+      },
+      "Random Forest": {
+        "random_f1_ci95": [
+          0.9744158407447897,
+          0.981098326246447
+        ],
+        "registered_domain_disjoint_f1_ci95": [
+          0.9693760568696461,
+          0.9789167927780236
+        ],
+        "domain_disjoint_minus_random_f1_ci95": [
+          -0.007160608455663795,
+          -0.00045571337582047745
+        ],
+        "bootstrap_point_estimates": {
+          "random_f1": 0.9780051679931405,
+          "registered_domain_disjoint_f1": 0.9745970022387835,
+          "difference": -0.0034081657543569843
+        }
+      },
+      "XGBoost": {
+        "random_f1_ci95": [
+          0.9746549617012888,
+          0.9813266806591463
+        ],
+        "registered_domain_disjoint_f1_ci95": [
+          0.967338420835988,
+          0.9790541688624067
+        ],
+        "domain_disjoint_minus_random_f1_ci95": [
+          -0.009365209868870756,
+          -0.0003555326893232819
+        ],
+        "bootstrap_point_estimates": {
+          "random_f1": 0.9781227969943904,
+          "registered_domain_disjoint_f1": 0.9736439415294165,
+          "difference": -0.004478855464973952
         }
       }
     }

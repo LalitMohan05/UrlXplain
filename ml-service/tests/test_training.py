@@ -3,7 +3,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 
 from app import evaluate as evaluate_module
-from app.evaluate import cross_dataset_report, run_research_evaluation
+from app.evaluate import _domain_clustered_f1_intervals, cross_dataset_report, run_research_evaluation
 from app.features import FEATURE_NAMES, extract_features
 from app.train import load_dataset
 
@@ -93,6 +93,27 @@ def test_research_evaluation_groups_registered_domains_without_leakage(tmp_path,
     assert sum(fold["test_rows"] for fold in grouped["folds"]) == 2 * len(urls)
     assert "brier_score" in grouped["pooled_oof"]
     assert output.exists()
+
+
+def test_domain_bootstrap_resamples_domains_and_returns_paired_f1_intervals():
+    actual = [1, 1, 0, 0]
+    actual_by_seed = [(42, actual), (43, actual)]
+    groups = ["good-a", "good-b", "bad-a", "bad-b"]
+    random_scores = {42: {"model": [0.8, 0.7, 0.2, 0.3]}, 43: {"model": [0.8, 0.7, 0.2, 0.3]}}
+    grouped_scores = {42: {"model": [0.4, 0.6, 0.7, 0.2]}, 43: {"model": [0.4, 0.6, 0.7, 0.2]}}
+
+    report = _domain_clustered_f1_intervals(
+        actual_by_seed, groups, random_scores, grouped_scores, ["model"], repetitions=200, seed=19
+    )
+    model_report = report["models"]["model"]
+
+    assert report["unit"] == "registered domain (eTLD+1)"
+    assert model_report["bootstrap_point_estimates"] == {
+        "random_f1": 1.0,
+        "registered_domain_disjoint_f1": 0.5,
+        "difference": -0.5,
+    }
+    assert model_report["domain_disjoint_minus_random_f1_ci95"][0] <= model_report["domain_disjoint_minus_random_f1_ci95"][1]
 
 
 def test_external_cross_dataset_report_compares_all_models(tmp_path):

@@ -37,7 +37,7 @@ Each classifier is refit within each fold. We compare:
 1. **Random stratified 5-fold CV:** rows are split while preserving label proportions; registered domains can overlap between training and test folds.
 2. **Registered-domain-disjoint stratified 5-fold CV:** all URLs sharing the same eTLD+1 are kept together. eTLD+1 is calculated with the offline Public Suffix List bundled with `tldextract`; the run performs no list download.
 
-Both protocols use five folds and repeat with seeds `42`, `43`, and `44`, with a fixed probability threshold of `0.5`. Each URL receives one out-of-fold prediction per repeat; pooled repeated OOF scores therefore contain three predictions per row. The report shows fold standard deviation across all 15 fold runs and repeat-level standard deviation across the three per-seed pooled metrics; neither is a confidence interval. The trained-model evaluation excludes the trusted-host policy, local blocklist, and Google Safe Browsing. Thus, these results describe the classifiers, not the complete hybrid decision path.
+Both protocols use five folds and repeat with seeds `42`, `43`, and `44`, with a fixed probability threshold of `0.5`. Each URL receives one out-of-fold prediction per repeat; pooled repeated OOF scores therefore contain three predictions per row. The report shows fold standard deviation across all 15 fold runs and repeat-level standard deviation across the three per-seed pooled metrics; neither is a confidence interval. In addition, a paired percentile bootstrap resamples registered domains with replacement (1,000 repetitions, seed `2026` by default), keeping all URLs and repeated predictions from each selected domain together. It reports 95% intervals for F1 under both protocols and the paired domain-disjoint-minus-random F1 difference. These intervals quantify domain-sampling uncertainty conditional on the observed repeated out-of-fold predictions; they do not capture all model-training or dataset-source uncertainty. The trained-model evaluation excludes the trusted-host policy, local blocklist, and Google Safe Browsing. Thus, these results describe the classifiers, not the complete hybrid decision path.
 
 ## Preliminary results
 
@@ -54,7 +54,15 @@ Values below are pooled repeated out-of-fold results (each row has one out-of-fo
 
 Across random folds, 2,827–2,923 registered domains overlapped between train and test in each fold. Domain-disjoint folds had zero overlap. In this dataset and protocol, domain-disjoint pooled F1 was about 0.21–0.45 percentage points lower than random-split F1. Random Forest had the highest domain-disjoint F1 (0.97460); XGBoost had the highest random-split F1 (0.97812). This is a within-dataset comparison, not evidence of equivalent performance on future or external URLs.
 
-The result is still preliminary: the three seeds reuse the same dataset and do not replace an independent cross-dataset or temporal evaluation. The dataset may contain label noise or collection-specific patterns, and these results do not prove the system is “pinpoint accurate.”
+A paired registered-domain bootstrap (1,000 resamples; 95% percentile intervals) estimated the domain-disjoint minus random-split F1 difference as follows:
+
+| Model | F1 difference (domain-disjoint − random) | 95% domain-bootstrap interval (percentage points) |
+|---|---:|---:|
+| Logistic Regression | −0.21 pp | [−0.52, 0.01] |
+| Random Forest | −0.34 pp | [−0.72, −0.05] |
+| XGBoost | −0.45 pp | [−0.94, −0.04] |
+
+The interval includes zero for Logistic Regression but not for the two tree models in this conditional bootstrap. This is not a causal test of domain shift and does not establish performance on future data: the bootstrap resamples the existing domains and conditions on the cross-validation predictions, without refitting models for each resample. The three seeds reuse the same dataset and do not replace an independent cross-dataset or temporal evaluation. The dataset may contain label noise or collection-specific patterns, and these results do not prove the system is “pinpoint accurate.”
 
 ## Metrics
 
@@ -74,7 +82,7 @@ docker compose run --rm --no-deps ml-service python -m app.evaluate \\
   --research-dataset /app/data/PhiUSIIL_Phishing_URL_Dataset.csv --folds 5 --repeats 3
 ```
 
-The report is written to `ml-service/artifacts/research_evaluation.json` in the persistent artifacts volume. For a local Python environment, install `ml-service/requirements-research.txt` in addition to the normal ML requirements. The source command and fold metadata are in `ml-service/app/evaluate.py`.
+The report is written to `ml-service/artifacts/research_evaluation.json` in the persistent artifacts volume. The run refits 90 model/fold combinations plus the bootstrap calculation, so expect it to take several minutes. For a local Python environment, install `ml-service/requirements-research.txt` in addition to the normal ML requirements. To use more bootstrap repetitions, add `--bootstrap-repetitions 5000`; this improves Monte Carlo precision but does not remove the stated conditional-on-predictions limitation. The source command and fold metadata are in `ml-service/app/evaluate.py`.
 
 ## Next steps before submitting a paper
 

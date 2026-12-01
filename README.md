@@ -86,7 +86,7 @@ python -m app.evaluate --external-dataset ../data/external_urls.csv
 python -m app.evaluate --research-dataset ../data/PhiUSIIL_Phishing_URL_Dataset.csv --folds 5 --repeats 3
 ```
 
-The research command trains each available classifier in both five-fold protocols, groups all subdomains by eTLD+1 using the bundled Public Suffix List, and writes pooled out-of-fold scores, per-fold metrics, means, and standard deviations to `ml-service/artifacts/research_evaluation.json`. It does not use the trusted-host policy or Safe Browsing results; this isolates the trained models. No Public Suffix List network fetch is performed.
+The research command trains each available classifier in both five-fold protocols, groups all subdomains by eTLD+1 using the bundled Public Suffix List, and writes pooled out-of-fold scores, per-fold metrics, means, standard deviations, and paired 95% domain-cluster bootstrap intervals for F1 and the split-method difference to `ml-service/artifacts/research_evaluation.json`. The bootstrap defaults to 1,000 repetitions and seed `2026`; override with `--bootstrap-repetitions`. The intervals condition on the repeated out-of-fold predictions and do not capture all model-training or dataset-source uncertainty. The evaluation does not use trusted-host policy or Safe Browsing results; it isolates the trained models. No Public Suffix List network fetch is performed.
 
 Sample data is deterministic and intended only for smoke tests and interface development; it is not a meaningful benchmark.
 
