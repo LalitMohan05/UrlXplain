@@ -68,17 +68,31 @@ The interval includes zero for Logistic Regression but not for the two tree mode
 
 ## External evaluation on DeepURLBench
 
-To check whether the PhiUSIIL results transfer to another source, the three fixed model configurations were refit on all 235,795 PhiUSIIL rows and tested on a deterministic uniform URL-row sample from DeepURLBench (seed `42026`). Malware rows were excluded. Exact canonical URL overlaps and all eTLD+1 overlaps with PhiUSIIL were removed, and duplicate canonical test URLs were dropped. Multiple distinct URLs from an unseen registered domain were retained; URLs from each domain are kept together in the domain-clustered bootstrap. The updated test's counts and metrics are recorded in [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md) and [`results/deepurlbench_external_evaluation.json`](results/deepurlbench_external_evaluation.json). The threshold remains `0.5`. DeepURLBench `first_seen` dates are descriptive only; this is not a future-only temporal test because PhiUSIIL has no corresponding per-row timestamps.
+To assess transfer to another source, the three fixed model configurations were refit on all 235,795 PhiUSIIL rows and evaluated on two distinct samples from DeepURLBench's benign/phishing pool; malware was excluded and the threshold stayed at `0.5`. The **primary estimate** samples 10,000 eligible eTLD+1 domains uniformly from the full corpus using bottom-k seeded hash priorities (seed `42027`), after excluding domains present in PhiUSIIL, then chooses one seeded-random URL per selected domain. The **comparison estimate** separately samples URL rows uniformly (seed `42026`), removes exact canonical URL and training-domain overlaps, and retains multiple distinct URLs from a test domain. Both use the same 25 recomputed lexical URL features. Full sampling details and metrics are in [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md) and [`results/deepurlbench_external_evaluation.json`](results/deepurlbench_external_evaluation.json). DeepURLBench `first_seen` dates are descriptive only; this is not a future-only temporal test because PhiUSIIL has no corresponding per-row timestamps.
 
-| Model | Precision | Recall | F1 | 95% domain-bootstrap F1 interval | ROC-AUC | Brier score |
-|---|---:|---:|---:|---:|---:|---:|
-| Logistic Regression | 0.3831 | 0.9649 | 0.5485 | [0.3349, 0.6926] | 0.5937 | 0.5630 |
-| Random Forest | 0.3818 | 0.9614 | 0.5466 | [0.3308, 0.6917] | 0.6042 | 0.5593 |
-| XGBoost | 0.3817 | 0.9595 | 0.5462 | [0.3305, 0.6913] | 0.5723 | 0.5670 |
+### Primary: uniform sample of unseen registered domains
 
-The final sample has 8,732 URLs from 6,526 unseen registered domains (5,597 benign; 3,135 phishing; 35.90% phishing), including multiple distinct URLs per domain where sampled. One phishing-labeled domain contributes 919 URLs (10.5% of the sample). At threshold `0.5`, models flag about 90.2–90.4% of URLs as phishing. On URL-weighted metrics, F1 is 0.546–0.548 versus 0.528 for an always-phishing baseline. In a sensitivity check selecting one random URL from each domain represented in the sample, F1 falls to 0.301–0.305 (baseline 0.299); removing the largest domain gives F1 0.455–0.458 (baseline 0.442). Thus estimates depend strongly on URL-versus-domain weighting. The one-URL sensitivity is not a uniform sample of every eligible DeepURLBench domain. ROC-AUC is weak (0.572–0.604), and URL-weighted 95% domain-cluster bootstrap intervals are wide. These results show poor and sample-sensitive external transfer, not live-web performance or proof that domain shift alone caused the degradation.
+| Model | Precision | Recall | F1 (95% domain-bootstrap interval) | ROC-AUC | Brier score |
+|---|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.0712 | 0.8450 | 0.1313 [0.1212, 0.1407] | 0.5406 | 0.7438 |
+| Random Forest | 0.0698 | 0.8316 | 0.1288 [0.1187, 0.1381] | 0.5650 | 0.7363 |
+| XGBoost | 0.0695 | 0.8271 | 0.1282 [0.1181, 0.1375] | 0.6003 | 0.7496 |
+| Always predict phishing | 0.0671 | 1.0000 | 0.1258 | 0.5000 | 0.9329 |
 
-The external evaluation procedure, sampling audit, file hashes, metrics, and license notes are documented in [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md); machine-readable metrics are in [`results/deepurlbench_external_evaluation.json`](results/deepurlbench_external_evaluation.json). DeepURLBench is listed as CC BY-NC 4.0; the raw dataset is not committed or redistributed.
+This sample contains 10,000 domains (9,329 benign and 671 phishing-labeled; 6.71% positive). Models flag about 79.7–79.9% of the sampled URLs as phishing. F1 is only marginally higher than the always-phishing baseline, and that baseline point is within every model's 95% domain-bootstrap interval. These results do not show clear improvement over the trivial baseline; they are not estimates of live-web performance or real-world prevalence.
+
+### Comparison: uniform sample of URL rows
+
+| Model | Precision | Recall | F1 (95% domain-bootstrap interval) | ROC-AUC | Brier score |
+|---|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.3831 | 0.9649 | 0.5485 [0.3349, 0.6926] | 0.5937 | 0.5630 |
+| Random Forest | 0.3818 | 0.9614 | 0.5466 [0.3308, 0.6917] | 0.6042 | 0.5593 |
+| XGBoost | 0.3817 | 0.9595 | 0.5462 [0.3305, 0.6913] | 0.5723 | 0.5670 |
+| Always predict phishing | 0.3590 | 1.0000 | 0.5284 | 0.5000 | 0.6410 |
+
+After overlap filtering, this sample contains 8,732 URLs across 6,526 unseen domains (35.90% phishing); one domain contributes 919 phishing-labeled URLs. Models flag about 90.2–90.4% of rows as phishing. Their F1 is modestly above the point baseline, but intervals are wide and ROC-AUC weak. Sensitivity checks on this URL sample produce F1 0.301–0.305 when selecting one URL per represented domain and 0.455–0.458 after removing the largest domain; neither check is a uniform sample of all eligible domains. The differing prevalence and performance across sampling units make clear why the domain-uniform estimate is reported separately. Overall, the evidence indicates weak external transfer and strong sensitivity to sampling design, not pinpoint accuracy or a causal estimate of domain shift.
+
+DeepURLBench is listed as CC BY-NC 4.0; the raw dataset is not committed or redistributed. See the audit for source-label caveats, license notes, and reproduction details.
 
 ## Metrics
 

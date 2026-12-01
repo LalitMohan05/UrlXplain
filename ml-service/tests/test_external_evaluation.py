@@ -9,6 +9,7 @@ from app.evaluate_external import (
     _canonical_url,
     _domain_bootstrap_f1,
     _one_url_per_domain_indices,
+    _uniform_domain_sample,
     _uniform_url_sample,
 )
 
@@ -46,9 +47,17 @@ def test_uniform_url_sample_is_deterministic_and_excludes_malware(tmp_path):
     assert "malware" not in all_rows["labels"]
 
     train_urls = {_canonical_url("https://safe1.com/")}
-    train_domains = {"safe0.com", "phish0.net"}
+    train_domains = {"safe0.com", "safe1.com", "phish0.net"}
     extractor = tldextract.TLDExtract(suffix_list_urls=())
     test, audit = _build_domain_disjoint_test(all_rows, train_urls, train_domains, extractor)
+    first_domain_sample, domain_audit = _uniform_domain_sample(
+        parquet_path, sample_size=238, seed=11, train_urls=train_urls,
+        train_domains=train_domains, extractor=extractor,
+    )
+    second_domain_sample, _ = _uniform_domain_sample(
+        parquet_path, sample_size=238, seed=11, train_urls=train_urls,
+        train_domains=train_domains, extractor=extractor,
+    )
 
     assert audit["by_label"]["benign"]["exact_url_overlap_rows"] == 1
     assert audit["by_label"]["benign"]["training_domain_overlap_rows"] == 1
@@ -58,6 +67,12 @@ def test_uniform_url_sample_is_deterministic_and_excludes_malware(tmp_path):
     assert test["label"].value_counts().to_dict() == {"benign": 119, "phishing": 120}
     assert test["registered_domain"].nunique() == 238
     assert not set(test["registered_domain"]) & train_domains
+    assert first_domain_sample.equals(second_domain_sample)
+    assert len(first_domain_sample) == 238
+    assert first_domain_sample["registered_domain"].nunique() == 238
+    assert not set(first_domain_sample["registered_domain"]) & train_domains
+    assert domain_audit["sampled_registered_domains"] == 238
+    assert domain_audit["by_label"]["benign"]["training_url_overlaps"] == 1
 
 
 def test_one_url_per_domain_selection_is_deterministic():

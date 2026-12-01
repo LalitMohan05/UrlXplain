@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import heapq
 import json
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -64,6 +66,93 @@ def _uniform_url_sample(parquet_path: str | Path, sample_size: int, seed: int):
         }
     current.pop("priorities")
     return current, total_rows
+
+
+@lru_cache(maxsize=250_000)
+def _domain_priority(domain: str, seed: int) -> int:
+    key = int(seed).to_bytes(8, "big", signed=False)
+    digest = hashlib.blake2b(domain.encode("utf-8"), key=key, digest_size=8).digest()
+    return int.from_bytes(digest, "big")
+
+
+def _uniform_domain_sample(
+    parquet_path: str | Path,
+    sample_size: int,
+    seed: int,
+    train_urls,
+    train_domains,
+    extractor,
+):
+    """Select domains uniformly from all eligible domains, then one URL per domain."""
+    if sample_size < 1:
+        raise ValueError("sample_size must be positive")
+    if seed < 0 or seed >= 2**64:
+        raise ValueError("seed must be between 0 and 2**64 - 1")
+    rng = np.random.default_rng(seed)
+    selected = {}
+    priorities = []
+    audit = {
+        "rows_scanned": 0,
+        "by_label": {
+            label: {"training_url_overlaps": 0, "training_domain_overlaps": 0}
+            for label in TARGET_LABELS
+        },
+    }
+    parquet = pq.ParquetFile(parquet_path)
+    for batch in parquet.iter_batches(columns=["url", "label", "first_seen"], batch_size=250_000):
+        audit["rows_scanned"] += batch.num_rows
+        urls = batch.column("url").to_pylist()
+        labels = np.asarray(batch.column("label").to_pylist(), dtype=object)
+        dates = batch.column("first_seen").to_pylist()
+        row_priorities = rng.random(batch.num_rows)
+        for index in np.flatnonzero(np.isin(labels, TARGET_LABELS)):
+            url = str(urls[index] or "")
+            label = str(labels[index])
+            domain = _registered_domain(url, extractor)
+            if domain in train_domains:
+                if _canonical_url(url) in train_urls:
+                    audit["by_label"][label]["training_url_overlaps"] += 1
+                else:
+                    audit["by_label"][label]["training_domain_overlaps"] += 1
+                continue
+            if domain == "<missing-host>":
+                continue
+            domain_priority = _domain_priority(domain, seed)
+            candidate = {
+                "url": url,
+                "label": label,
+                "first_seen": dates[index],
+                "registered_domain": domain,
+                "row_priority": row_priorities[index],
+            }
+            current = selected.get(domain)
+            if current is not None:
+                if candidate["row_priority"] < current["row_priority"]:
+                    selected[domain] = {**candidate, "domain_priority": domain_priority}
+                continue
+            if len(selected) < sample_size:
+                selected[domain] = {**candidate, "domain_priority": domain_priority}
+                heapq.heappush(priorities, (-domain_priority, domain))
+                continue
+            largest_priority, largest_domain = -priorities[0][0], priorities[0][1]
+            if (domain_priority, domain) < (largest_priority, largest_domain):
+                heapq.heappop(priorities)
+                del selected[largest_domain]
+                selected[domain] = {**candidate, "domain_priority": domain_priority}
+                heapq.heappush(priorities, (-domain_priority, domain))
+    rows = [
+        {key: value for key, value in selected[domain].items() if key not in ("row_priority", "domain_priority")}
+        for domain in sorted(selected)
+    ]
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        raise ValueError("No unseen registered domains remain after overlap filtering")
+    counts = frame["label"].value_counts().to_dict()
+    if any(counts.get(label, 0) < 100 for label in TARGET_LABELS):
+        raise ValueError(f"Need at least 100 unseen registered domains per class; obtained {counts}")
+    audit["sampled_domains_by_label"] = {label: int(counts.get(label, 0)) for label in TARGET_LABELS}
+    audit["sampled_registered_domains"] = int(len(frame))
+    return frame.reset_index(drop=True), audit
 
 
 def _build_domain_disjoint_test(sampled, train_urls, train_domains, extractor):
@@ -170,12 +259,23 @@ def evaluate_deepurlbench(
 
     sampled, dataset_rows = _uniform_url_sample(deepurlbench_path, sample_size, sampling_seed)
     test, sampling_audit = _build_domain_disjoint_test(sampled, train_urls, train_domains, extractor)
+    domain_sampling_seed = sampling_seed + 1
+    domain_test, domain_sampling_audit = _uniform_domain_sample(
+        deepurlbench_path, sample_size, domain_sampling_seed, train_urls, train_domains, extractor,
+    )
     X_test = pd.DataFrame(
         [extract_features(url) for url in test["url"]],
         columns=FEATURE_NAMES,
         index=test.index,
     ).astype(float)
+    X_domain_test = pd.DataFrame(
+        [extract_features(url) for url in domain_test["url"]],
+        columns=FEATURE_NAMES,
+        index=domain_test.index,
+    ).astype(float)
     actual = test["label"].eq("phishing").astype(int).to_numpy()
+    domain_actual = domain_test["label"].eq("phishing").astype(int).to_numpy()
+    domain_names = domain_test["registered_domain"].to_numpy()
 
     domains = test["registered_domain"].to_numpy()
     domain_cluster_sizes = test.groupby("registered_domain").size()
@@ -201,9 +301,20 @@ def evaluate_deepurlbench(
         }
 
     model_reports = {}
+    uniform_domain_model_reports = {}
     for name, model in build_models().items():
         model.fit(X_train, y_train)
         probabilities = _positive_phishing_probability(model, X_test)
+        domain_probabilities = _positive_phishing_probability(model, X_domain_test)
+        domain_metrics = _research_metrics(domain_actual, domain_probabilities)
+        uniform_domain_model_reports[name] = {
+            **domain_metrics,
+            "predicted_phishing_fraction_at_threshold": float(np.mean(domain_probabilities >= .5)),
+            "f1_domain_bootstrap_ci95": _domain_bootstrap_f1(
+                domain_actual, domain_probabilities, domain_names,
+                repetitions=bootstrap_repetitions,
+            ),
+        }
         metrics = _research_metrics(actual, probabilities)
         model_sensitivities = {}
         for sensitivity_name, indices in sensitivity_indices.items():
@@ -246,6 +357,7 @@ def evaluate_deepurlbench(
         "phiusiil_source_mode": source_mode,
         "phiusiil_training_rows": int(len(X_train)),
         "deepurlbench_rows_scanned": int(dataset_rows),
+        "deepurlbench_rows_scanned_for_uniform_domain_sample": int(domain_sampling_audit["rows_scanned"]),
         "deepurlbench_labels_used": {"benign": 0, "phishing": 1},
         "deepurlbench_malware_rows_excluded": True,
         "feature_count": len(FEATURE_NAMES),
@@ -281,6 +393,30 @@ def evaluate_deepurlbench(
             "largest_domain_urls_removed": int(domain_cluster_sizes.max()),
             "largest_domain_excluded_rows": int(len(without_largest_domain_indices)),
             "results": domain_sensitivity,
+        },
+        "uniform_domain_sample": {
+            "sampling": {
+                "strategy": "bottom-k keyed-hash sample of unique eligible eTLD+1 domains across the full corpus; select one seeded-random URL row within each selected domain",
+                "sample_size": sample_size,
+                "seed": domain_sampling_seed,
+                "audit": domain_sampling_audit,
+                "test_registered_domains": int(domain_test["registered_domain"].nunique()),
+                "test_rows_by_label": {
+                    label: int(domain_test["label"].value_counts().get(label, 0))
+                    for label in TARGET_LABELS
+                },
+                "first_seen_min": str(domain_test["first_seen"].min()),
+                "first_seen_max": str(domain_test["first_seen"].max()),
+            },
+            "threshold": 0.5,
+            "class_prevalence": {
+                "phishing_fraction": float(np.mean(domain_actual)),
+                "benign_fraction": float(1 - np.mean(domain_actual)),
+            },
+            "always_phishing_baseline": _research_metrics(
+                domain_actual, np.ones(len(domain_actual), dtype=float),
+            ),
+            "models": uniform_domain_model_reports,
         },
         "bootstrap": {
             "unit": "registered domain (eTLD+1); all sampled URL rows for a selected domain are resampled together",

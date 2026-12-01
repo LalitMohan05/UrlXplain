@@ -9,6 +9,7 @@
   "phiusiil_source_mode": "raw URL column: URL",
   "phiusiil_training_rows": 235795,
   "deepurlbench_rows_scanned": 22192924,
+  "deepurlbench_rows_scanned_for_uniform_domain_sample": 22192924,
   "deepurlbench_labels_used": {
     "benign": 0,
     "phishing": 1
@@ -144,6 +145,116 @@
             "fn": 0
           }
         }
+      }
+    }
+  },
+  "uniform_domain_sample": {
+    "sampling": {
+      "strategy": "bottom-k keyed-hash sample of unique eligible eTLD+1 domains across the full corpus; select one seeded-random URL row within each selected domain",
+      "sample_size": 10000,
+      "seed": 42027,
+      "audit": {
+        "rows_scanned": 22192924,
+        "by_label": {
+          "benign": {
+            "training_url_overlaps": 8664,
+            "training_domain_overlaps": 1627540
+          },
+          "phishing": {
+            "training_url_overlaps": 13525,
+            "training_domain_overlaps": 801155
+          }
+        },
+        "sampled_domains_by_label": {
+          "benign": 9329,
+          "phishing": 671
+        },
+        "sampled_registered_domains": 10000
+      },
+      "test_registered_domains": 10000,
+      "test_rows_by_label": {
+        "benign": 9329,
+        "phishing": 671
+      },
+      "first_seen_min": "2010-09-24 18:43:35",
+      "first_seen_max": "2023-03-08 06:44:17"
+    },
+    "threshold": 0.5,
+    "class_prevalence": {
+      "phishing_fraction": 0.0671,
+      "benign_fraction": 0.9329
+    },
+    "always_phishing_baseline": {
+      "accuracy": 0.0671,
+      "precision": 0.0671,
+      "recall": 1.0,
+      "f1": 0.12576140942742012,
+      "roc_auc": 0.5,
+      "brier_score": 0.9329,
+      "confusion_matrix": {
+        "tp": 671,
+        "fp": 9329,
+        "tn": 0,
+        "fn": 0
+      }
+    },
+    "models": {
+      "Logistic Regression": {
+        "accuracy": 0.2495,
+        "precision": 0.07115963855421686,
+        "recall": 0.8450074515648286,
+        "f1": 0.1312651927306401,
+        "roc_auc": 0.5406225702938403,
+        "brier_score": 0.7437692782831412,
+        "confusion_matrix": {
+          "tp": 567,
+          "fp": 7401,
+          "tn": 1928,
+          "fn": 104
+        },
+        "predicted_phishing_fraction_at_threshold": 0.7968,
+        "f1_domain_bootstrap_ci95": [
+          0.12117427170027778,
+          0.14066290341011745
+        ]
+      },
+      "Random Forest": {
+        "accuracy": 0.2452,
+        "precision": 0.06981108469911172,
+        "recall": 0.8315946348733234,
+        "f1": 0.12880886426592797,
+        "roc_auc": 0.5650124070271715,
+        "brier_score": 0.736316134339053,
+        "confusion_matrix": {
+          "tp": 558,
+          "fp": 7435,
+          "tn": 1894,
+          "fn": 113
+        },
+        "predicted_phishing_fraction_at_threshold": 0.7993,
+        "f1_domain_bootstrap_ci95": [
+          0.11866436274035372,
+          0.1380807695155479
+        ]
+      },
+      "XGBoost": {
+        "accuracy": 0.2452,
+        "precision": 0.06948791786653312,
+        "recall": 0.827123695976155,
+        "f1": 0.1282051282051282,
+        "roc_auc": 0.6002770234445127,
+        "brier_score": 0.7495621270804743,
+        "confusion_matrix": {
+          "tp": 555,
+          "fp": 7432,
+          "tn": 1897,
+          "fn": 116
+        },
+        "predicted_phishing_fraction_at_threshold": 0.7987,
+        "f1_domain_bootstrap_ci95": [
+          0.11806654470062564,
+          0.13747116511770516
+        ]
       }
     }
   },
