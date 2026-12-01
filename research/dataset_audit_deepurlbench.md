@@ -8,6 +8,12 @@
 - Downloaded file: `data/external/DeepURLBench/urls_without_dns.parquet` (ignored by Git).
 - The file is Parquet data, not an executable. Hugging Face marks the data files “unsafe,” but the page does not state the scanner's reason; we therefore treated this file as untrusted data. We only read it locally, never opened, resolved, or contacted any listed URL. The downloaded file SHA-256, `f39c11f915169accf5bd8e553026cd006f7b93de7da0f914a36ee309f7f4dfce`, matches the official download endpoint's ETag.
 
+## Label provenance (from the dataset paper)
+
+The DeepURLBench paper says its URLs were gathered from public allow-lists and deny-lists during 2020–2023 and labels were based on VirusTotal vendor verdicts. It describes a heuristic rather than independently adjudicated ground truth: candidate harmful URLs were assessed using vendor coverage and detection rate against a high-confidence calibration set (at least nine matching non-safe detections); phishing or malware labels required unanimous non-safe verdicts from at least two selected high-quality vendors and a combined vendor-quality score above the paper's threshold. The paper describes benign URLs as those not flagged as malicious by any selected high-quality vendor. It also excludes recently first-seen URLs to allow time for reputation signals to accumulate.
+
+These are the authors' stated labeling rules, not a verification performed by UrlXplain. In particular, a dataset label of `benign` means “not flagged under the authors' chosen vendor-and-threshold procedure,” not proof that a URL is harmless. See [`label_provenance.md`](label_provenance.md) for the comparison with PhiUSIIL and implications for interpreting external scores.
+
 ## Dataset metadata scan
 
 The `urls_without_dns.parquet` file contains 22,192,924 records with columns `url`, `label`, and `first_seen`. A batched offline scan found:

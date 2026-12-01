@@ -37,7 +37,7 @@ The practical takeaway is not that these models are useless in every setting, no
 
 1. **One external source and one fixed sample.** This evaluation uses a single deterministic sample from DeepURLBench. It should be repeated on at least one additional dataset whose examples and source are independently audited.
 2. **The sample's class balance is constructed, not a deployment estimate.** Sampling began with 5,000 rows per class, then URL/domain overlap removal, one-URL-per-domain selection, and conflicting-label removal changed the final test prevalence to 27.9% phishing. Precision, F1, and accuracy depend on prevalence; these values must not be interpreted as expected operational rates.
-3. **Source and label differences are confounded.** DeepURLBench and PhiUSIIL are distinct datasets, but this does not isolate domain shift from differences in collection, time, URL composition, or label-generation procedures. The labels used here are the dataset-provided labels. The final paper must review and describe the original label-provenance methodology from both dataset sources; it must not imply that the labels were independently verified by this project.
+3. **Source and label differences are confounded.** DeepURLBench and PhiUSIIL are distinct datasets, but this does not isolate domain shift from differences in collection, time, URL composition, or label-generation procedures. DeepURLBench's paper describes labels based on VirusTotal vendor verdicts and quality thresholds; its `benign` label means no selected high-quality vendor flagged the URL under that procedure, not independently confirmed harmlessness. The UCI PhiUSIIL summary confirms the binary label meanings but does not specify the exact per-URL source/verification rule. Until the full PhiUSIIL paper is checked, the two datasets' ground-truth procedures cannot be assumed equivalent. UrlXplain did not independently verify either dataset's labels.
 4. **Not a future-only temporal test.** DeepURLBench `first_seen` dates span 2011-08-11 to 2023-03-06, but PhiUSIIL does not provide corresponding per-row timestamps for this experiment. The test therefore cannot support a claim about future-only detection.
 5. **Uncertainty is conditional.** The domain bootstrap captures variation across the sampled test domains, conditional on the fixed sample and fitted models. It does not account for training-set sampling, model refitting, dataset-source uncertainty, or uncertainty in ground-truth labels.
 6. **Fixed threshold and model scope.** The threshold was fixed at 0.5 and was not tuned on the external test. The result covers three URL-feature classifiers, not Google Safe Browsing or the complete hybrid service. A future operating threshold must be selected using a separate validation set and then evaluated once on a held-out test set.
@@ -45,7 +45,8 @@ The practical takeaway is not that these models are useless in every setting, no
 
 ## What to do before calling this paper finished
 
-- Read the PhiUSIIL and DeepURLBench source papers/cards and document exactly how each label was produced, including any verification or time-window rules. Do not infer these details from the label names.
+- Obtain and read the full PhiUSIIL source paper; verify its exact URL collection and label-assignment procedure. The accessible UCI summary does not supply that level of detail. The currently verified comparison is recorded in [`label_provenance.md`](label_provenance.md).
+- Treat DeepURLBench's labels as the authors' VirusTotal-based heuristic labels, not perfect ground truth. Do not infer more than the sources state.
 - Audit and evaluate a second independently sourced dataset; publish its inclusion/exclusion rules before looking at model results where practical.
 - Keep external data for final testing. If selecting a different decision threshold, choose it on training/validation data only, never by optimizing this reported test.
 - Add a related-work section using sources you have personally checked, and cite the original datasets and feature/model methods.
@@ -54,6 +55,6 @@ The practical takeaway is not that these models are useless in every setting, no
 
 ## Project references to complete
 
-- PhiUSIIL dataset: add the original dataset citation and summarize its label-generation method after checking the source.
+- PhiUSIIL: Prasad and Chandra, [UCI dataset page](https://archive.ics.uci.edu/dataset/967/phiusiil%2Bphishing%2Burl%2Bdataset), dataset DOI/paper DOI `10.1016/j.cose.2023.103545`. Verify the original full paper for the exact labeling procedure before submission.
 - DeepURLBench: Schvartzman et al., [*A New Dataset and Methodology for Malicious URL Classification*](https://arxiv.org/abs/2501.00356); cite the dataset repository and its pinned revision as recorded in [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md).
 - Related work on URL phishing detection and dataset/domain shift: add only papers you have read and verified.

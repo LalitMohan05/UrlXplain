@@ -19,6 +19,8 @@ A domain-disjoint split may produce lower scores and greater fold-to-fold variat
 - Labels in the source: 134,850 legitimate (`1`) and 100,945 phishing (`0`).
 - URL source: the raw `URL` column. The same 25 deterministic lexical/structural features are extracted in training and inference.
 - The training target remains `1 = legitimate`, `0 = phishing`; evaluation metrics map phishing to the positive class.
+- UCI metadata confirms these label meanings and describes the records as URLs with corresponding webpages. Its accessible summary does not state the exact source/verification rule used to assign each binary label; this is a remaining source-paper check, not evidence that the labels are wrong.
+- A source-based comparison of both datasets' label procedures is in [`label_provenance.md`](label_provenance.md).
 - Dataset SHA-256 for this run: `a236549cd369cd80bd478ff8e1779cbf44c58d5c3f79f7a51a1adbed7d06d1c6`.
 - Full machine-readable fold results and software versions: [`results/phiusiil_5fold_evaluation.json`](results/phiusiil_5fold_evaluation.json).
 
