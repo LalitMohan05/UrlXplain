@@ -6,9 +6,9 @@ The external evaluation compares labels from two independently constructed datas
 
 ## PhiUSIIL
 
-The [UCI dataset page](https://archive.ics.uci.edu/dataset/967/phiusiil%2Bphishing%2Burl%2Bdataset) specifies the class mapping: `1 = legitimate` and `0 = phishing`. It describes 235,795 records as URLs and their corresponding webpages; its overview says URL and webpage-source features were extracted. The UCI record cites Prasad and Chandra's PhiUSIIL paper, [DOI 10.1016/j.cose.2023.103545](https://doi.org/10.1016/j.cose.2023.103545), and lists CC BY 4.0 for the dataset.
+The [UCI dataset page](https://archive.ics.uci.edu/dataset/967/phiusiil%2Bphishing%2Burl%2Bdataset) specifies the class mapping: `1 = legitimate` and `0 = phishing`. It describes 235,795 records as URLs and their corresponding webpages. The abstract of Prasad and Chandra's [PhiUSIIL paper](https://doi.org/10.1016/j.cose.2023.103545), supplied for this audit, says the authors extract URL features, download webpages to extract HTML features, and derive additional features; it reports 134,850 legitimate and 100,945 phishing URLs. The UCI record lists CC BY 4.0 for the dataset.
 
-**What remains unresolved:** the accessible UCI summary and paper abstract do not state the exact evidence/source or per-URL verification rule used to assign the legitimate/phishing labels. We have not verified those details from the full paper. This is a documentation gap in our current audit, not proof that the labels are incorrect. Before submission, obtain and read the full source paper (for example through a library) and either document the rule or clearly state that the accessible source did not establish it.
+**What remains unresolved:** neither the accessible UCI summary nor the abstract explains the exact source/evidence or per-URL verification rule used to assign the legitimate/phishing labels. This is a documentation gap in our audit, not proof that the labels are incorrect. Our models use only the raw URL and recomputed URL features; they do not reproduce PhiUSIIL's downloaded-page/HTML feature pipeline. Before submission, cite the original paper and state that its label-assignment rule could not be confirmed from the accessible material unless the full text becomes available.
 
 ## DeepURLBench
 
@@ -32,6 +32,6 @@ Do not describe either dataset's labels as independently verified ground truth b
 ## Sources checked
 
 - UCI Machine Learning Repository, [PhiUSIIL Phishing URL (Website)](https://archive.ics.uci.edu/dataset/967/phiusiil%2Bphishing%2Burl%2Bdataset), accessed for the class mapping, dataset summary, citation, and license.
-- Prasad and Chandra, [*PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning*](https://doi.org/10.1016/j.cose.2023.103545). Full-text label-provenance details still need verification.
+- Prasad and Chandra, [*PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning*](https://doi.org/10.1016/j.cose.2023.103545), abstract supplied for this audit; it confirms the dataset counts and page-feature extraction approach but does not state the exact per-URL label-verification rule.
 - Schvartzman et al., [*A New Dataset and Methodology for Malicious URL Classification*](https://arxiv.org/abs/2501.00356), sections 3.1–3.3 and 3.6, accessed for DeepURLBench source, vendor-label heuristic, and timestamp notes.
 - DeepURLBench dataset card and repository, linked from [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md), for data schema, revision, and license.

@@ -8,6 +8,7 @@ from app.evaluate_external import (
     _build_domain_disjoint_test,
     _canonical_url,
     _domain_bootstrap_f1,
+    _one_url_per_domain_indices,
     _uniform_url_sample,
 )
 
@@ -57,6 +58,17 @@ def test_uniform_url_sample_is_deterministic_and_excludes_malware(tmp_path):
     assert test["label"].value_counts().to_dict() == {"benign": 119, "phishing": 120}
     assert test["registered_domain"].nunique() == 238
     assert not set(test["registered_domain"]) & train_domains
+
+
+def test_one_url_per_domain_selection_is_deterministic():
+    domains = np.array(["a.com", "a.com", "b.com", "c.net", "c.net"])
+
+    first = _one_url_per_domain_indices(domains, seed=7)
+    second = _one_url_per_domain_indices(domains, seed=7)
+
+    assert first.tolist() == second.tolist()
+    assert len(first) == 3
+    assert len(set(domains[first])) == 3
 
 
 def test_domain_bootstrap_uses_registered_domains():

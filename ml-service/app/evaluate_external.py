@@ -118,6 +118,13 @@ def _build_domain_disjoint_test(sampled, train_urls, train_domains, extractor):
     return frame.reset_index(drop=True), audit
 
 
+def _one_url_per_domain_indices(domains, seed=2027):
+    domains = np.asarray(domains)
+    grouped_indices = pd.Series(np.arange(len(domains))).groupby(domains, sort=True).indices
+    rng = np.random.default_rng(seed)
+    return np.asarray([rng.choice(indices) for indices in grouped_indices.values()], dtype=int)
+
+
 def _domain_bootstrap_f1(actual, probabilities, domains, repetitions=2000, seed=2026):
     domain_codes, domain_names = pd.factorize(np.asarray(domains), sort=True)
     n_domains = len(domain_names)
@@ -170,11 +177,46 @@ def evaluate_deepurlbench(
     ).astype(float)
     actual = test["label"].eq("phishing").astype(int).to_numpy()
 
+    domains = test["registered_domain"].to_numpy()
+    domain_cluster_sizes = test.groupby("registered_domain").size()
+    one_per_domain_indices = _one_url_per_domain_indices(domains)
+    largest_domain = domain_cluster_sizes.idxmax()
+    without_largest_domain_indices = np.flatnonzero(domains != largest_domain)
+    sensitivity_indices = {
+        "one_url_per_domain": one_per_domain_indices,
+        "without_largest_domain": without_largest_domain_indices,
+    }
+    domain_sensitivity = {}
+    for sensitivity_name, indices in sensitivity_indices.items():
+        sensitivity_actual = actual[indices]
+        sensitivity_domains = domains[indices]
+        sensitivity_counts = test.iloc[indices]["label"].value_counts().to_dict()
+        domain_sensitivity[sensitivity_name] = {
+            "test_rows": int(len(indices)),
+            "test_registered_domains": int(pd.Series(sensitivity_domains).nunique()),
+            "test_rows_by_label": {label: int(sensitivity_counts.get(label, 0)) for label in TARGET_LABELS},
+            "always_phishing_baseline": _research_metrics(
+                sensitivity_actual, np.ones(len(indices), dtype=float),
+            ),
+        }
+
     model_reports = {}
     for name, model in build_models().items():
         model.fit(X_train, y_train)
         probabilities = _positive_phishing_probability(model, X_test)
         metrics = _research_metrics(actual, probabilities)
+        model_sensitivities = {}
+        for sensitivity_name, indices in sensitivity_indices.items():
+            sensitivity_actual = actual[indices]
+            sensitivity_probabilities = probabilities[indices]
+            sensitivity_domains = domains[indices]
+            model_sensitivities[sensitivity_name] = {
+                **_research_metrics(sensitivity_actual, sensitivity_probabilities),
+                "f1_domain_bootstrap_ci95": _domain_bootstrap_f1(
+                    sensitivity_actual, sensitivity_probabilities, sensitivity_domains,
+                    repetitions=bootstrap_repetitions,
+                ),
+            }
         model_reports[name] = {
             **metrics,
             "predicted_phishing_fraction_at_threshold": float(np.mean(probabilities >= .5)),
@@ -183,9 +225,10 @@ def evaluate_deepurlbench(
                 "benign": float(np.mean(probabilities[actual == 0])),
             },
             "f1_domain_bootstrap_ci95": _domain_bootstrap_f1(
-                actual, probabilities, test["registered_domain"].to_numpy(),
+                actual, probabilities, domains,
                 repetitions=bootstrap_repetitions,
             ),
+            "domain_sensitivity": model_sensitivities,
         }
 
     counts = test["label"].value_counts().to_dict()
@@ -232,6 +275,12 @@ def evaluate_deepurlbench(
         "baselines": {
             "always_phishing": always_phishing_baseline,
             "always_benign": always_benign_baseline,
+        },
+        "domain_sensitivity": {
+            "one_url_per_domain_selection_seed": 2027,
+            "largest_domain_urls_removed": int(domain_cluster_sizes.max()),
+            "largest_domain_excluded_rows": int(len(without_largest_domain_indices)),
+            "results": domain_sensitivity,
         },
         "bootstrap": {
             "unit": "registered domain (eTLD+1); all sampled URL rows for a selected domain are resampled together",

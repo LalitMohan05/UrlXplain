@@ -32,7 +32,7 @@ The evaluator `ml-service/app/evaluate_external.py` trains the fixed Logistic Re
 
 Before scoring, the evaluator removes canonical URL matches and all eTLD+1 domains present in PhiUSIIL, then deduplicates canonical test URLs. It retains multiple distinct URLs from an unseen registered domain, including a domain with both benign- and phishing-labeled URLs. The test therefore represents sampled URL rows from domains absent from training; the bootstrap resamples registered domains and keeps their URL rows together. eTLD+1 is derived offline with `tldextract` and its bundled Public Suffix List. No network call is made for URL resolution or suffix data.
 
-For this seeded evaluation, the resulting class balance is specific to this dataset sample and is not a live-web prevalence estimate. Test `first_seen` dates are descriptive only: because PhiUSIIL has no matching per-row timestamps, this is **not** a future-only temporal test. Threshold `0.5` was fixed before external evaluation.
+For this seeded evaluation, the resulting class balance is specific to this dataset sample and is not a live-web prevalence estimate. The per-domain sensitivity check samples from domains represented in this URL sample; it does not estimate performance over a uniform sample of all eligible DeepURLBench domains. Test `first_seen` dates are descriptive only: because PhiUSIIL has no matching per-row timestamps, this is **not** a future-only temporal test. Threshold `0.5` was fixed before external evaluation.
 
 ## Results
 
@@ -44,7 +44,19 @@ The paired metric output is in [`results/deepurlbench_external_evaluation.json`]
 | Random Forest | 0.3818 | 0.9614 | 0.5466 | [0.3308, 0.6917] | 0.6042 | 0.5593 |
 | XGBoost | 0.3817 | 0.9595 | 0.5462 | [0.3305, 0.6913] | 0.5723 | 0.5670 |
 
-The always-phishing baseline has F1 `0.5284` on this sample. The trained models score modestly above that point baseline, but have weak ROC-AUC (0.572–0.604) and flag about 90.2% of URLs as phishing despite the 35.9% test prevalence. This remains poor external performance compared with the within-PhiUSIIL cross-validation scores; it is not evidence of useful live-web accuracy. The wide domain-bootstrap intervals indicate substantial uncertainty across domain clusters and should be reported, not hidden. A one-URL-per-domain and leave-largest-domain-out sensitivity analysis is the next step before treating the point estimates as stable.
+The always-phishing baseline has F1 `0.5284` on the URL-weighted sample. The models score only modestly above that point baseline, have weak ROC-AUC (0.572–0.604), and flag about 90.2% of URLs as phishing despite the 35.9% sample prevalence. They remain far below the within-PhiUSIIL cross-validation results; this is not evidence of useful live-web accuracy.
+
+### Domain-weighting sensitivity checks
+
+The URL-weighted estimate is sensitive to how URLs are grouped. One URL was selected at random from each of the 6,526 domains already represented in the URL sample (seed `2027`). This is a sensitivity check on sampled domains, **not** a uniform sample of every domain in the full DeepURLBench corpus. Its prevalence is 17.59% phishing; an always-phishing baseline has F1 `0.2992`. Model F1 is 0.301–0.305, effectively near that trivial baseline. In the leave-largest-domain-out check, removing 919 URLs from the largest domain leaves 7,813 URLs (2,216 phishing; 28.36%); the always-phishing F1 is `0.4419`, while model F1 is 0.455–0.458. The largest domain's sampled rows were all labeled phishing.
+
+| Model | URL-weighted F1 | One URL per sampled domain F1 | Without largest domain F1 |
+|---|---:|---:|---:|
+| Logistic Regression | 0.5485 | 0.3047 | 0.4582 |
+| Random Forest | 0.5466 | 0.3021 | 0.4559 |
+| XGBoost | 0.5462 | 0.3014 | 0.4553 |
+
+The conclusion depends strongly on the weighting unit and domain composition. This is evidence that the sampled URL-weighted point estimates are not stable enough for a broad generalization claim. A true uniform sample of eligible registered domains from the full external corpus would be a stronger next evaluation. Full sensitivity metrics and intervals are in [`results/deepurlbench_external_evaluation.json`](results/deepurlbench_external_evaluation.json).
 
 These results are conditional on one external source, one seeded sample, dataset-provided labels, and a single fit per model. They do not establish future performance or isolate domain shift from source and label differences. DeepURLBench's first-seen period overlaps the likely collection period of PhiUSIIL; excluding overlapping registered domains prevents that form of train/test overlap but cannot remove every source or label bias.
 

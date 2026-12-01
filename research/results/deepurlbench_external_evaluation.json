@@ -96,6 +96,57 @@
       }
     }
   },
+  "domain_sensitivity": {
+    "one_url_per_domain_selection_seed": 2027,
+    "largest_domain_urls_removed": 919,
+    "largest_domain_excluded_rows": 7813,
+    "results": {
+      "one_url_per_domain": {
+        "test_rows": 6526,
+        "test_registered_domains": 6526,
+        "test_rows_by_label": {
+          "benign": 5378,
+          "phishing": 1148
+        },
+        "always_phishing_baseline": {
+          "accuracy": 0.1759117376647257,
+          "precision": 0.1759117376647257,
+          "recall": 1.0,
+          "f1": 0.2991920771436018,
+          "roc_auc": 0.5,
+          "brier_score": 0.8240882623352743,
+          "confusion_matrix": {
+            "tp": 1148,
+            "fp": 5378,
+            "tn": 0,
+            "fn": 0
+          }
+        }
+      },
+      "without_largest_domain": {
+        "test_rows": 7813,
+        "test_registered_domains": 6525,
+        "test_rows_by_label": {
+          "benign": 5597,
+          "phishing": 2216
+        },
+        "always_phishing_baseline": {
+          "accuracy": 0.28362984768974786,
+          "precision": 0.28362984768974786,
+          "recall": 1.0,
+          "f1": 0.4419184365340513,
+          "roc_auc": 0.5,
+          "brier_score": 0.7163701523102521,
+          "confusion_matrix": {
+            "tp": 2216,
+            "fp": 5597,
+            "tn": 0,
+            "fn": 0
+          }
+        }
+      }
+    }
+  },
   "bootstrap": {
     "unit": "registered domain (eTLD+1); all sampled URL rows for a selected domain are resampled together",
     "repetitions": 2000,
@@ -125,7 +176,45 @@
       "f1_domain_bootstrap_ci95": [
         0.3348624355730263,
         0.6925567290847979
-      ]
+      ],
+      "domain_sensitivity": {
+        "one_url_per_domain": {
+          "accuracy": 0.2707631014403923,
+          "precision": 0.18307881341056698,
+          "recall": 0.9085365853658537,
+          "f1": 0.3047479912344777,
+          "roc_auc": 0.5402794388805598,
+          "brier_score": 0.72011619145576,
+          "confusion_matrix": {
+            "tp": 1043,
+            "fp": 4654,
+            "tn": 724,
+            "fn": 105
+          },
+          "f1_domain_bootstrap_ci95": [
+            0.2905566823184062,
+            0.3191180736872643
+          ]
+        },
+        "without_largest_domain": {
+          "accuracy": 0.3624728017406886,
+          "precision": 0.3018489322058191,
+          "recall": 0.9503610108303249,
+          "f1": 0.45817469813988904,
+          "roc_auc": 0.5142064566564476,
+          "brier_score": 0.6291866083719347,
+          "confusion_matrix": {
+            "tp": 2106,
+            "fp": 4871,
+            "tn": 726,
+            "fn": 110
+          },
+          "f1_domain_bootstrap_ci95": [
+            0.315725306933427,
+            0.6103091022709233
+          ]
+        }
+      }
     },
     "Random Forest": {
       "accuracy": 0.4272789738891434,
@@ -148,7 +237,45 @@
       "f1_domain_bootstrap_ci95": [
         0.3307820681865442,
         0.6917010866535839
-      ]
+      ],
+      "domain_sensitivity": {
+        "one_url_per_domain": {
+          "accuracy": 0.2680049034630708,
+          "precision": 0.1814990345796033,
+          "recall": 0.9006968641114983,
+          "f1": 0.302118334550767,
+          "roc_auc": 0.570140415915661,
+          "brier_score": 0.714954925302907,
+          "confusion_matrix": {
+            "tp": 1034,
+            "fp": 4663,
+            "tn": 715,
+            "fn": 114
+          },
+          "f1_domain_bootstrap_ci95": [
+            0.2879485389039753,
+            0.3163837793981151
+          ]
+        },
+        "without_largest_domain": {
+          "accuracy": 0.3599129655702035,
+          "precision": 0.3003584229390681,
+          "recall": 0.9453971119133574,
+          "f1": 0.4558807529104559,
+          "roc_auc": 0.6302626181251044,
+          "brier_score": 0.625069160124693,
+          "confusion_matrix": {
+            "tp": 2095,
+            "fp": 4880,
+            "tn": 717,
+            "fn": 121
+          },
+          "f1_domain_bootstrap_ci95": [
+            0.3123268854945051,
+            0.6089270952456782
+          ]
+        }
+      }
     },
     "XGBoost": {
       "accuracy": 0.42750801649106734,
@@ -171,7 +298,45 @@
       "f1_domain_bootstrap_ci95": [
         0.3305208379380633,
         0.6913275831671052
-      ]
+      ],
+      "domain_sensitivity": {
+        "one_url_per_domain": {
+          "accuracy": 0.2683113699049954,
+          "precision": 0.18111482328116757,
+          "recall": 0.8972125435540069,
+          "f1": 0.3013899049012436,
+          "roc_auc": 0.6078115544941775,
+          "brier_score": 0.7251422198879653,
+          "confusion_matrix": {
+            "tp": 1030,
+            "fp": 4657,
+            "tn": 721,
+            "fn": 118
+          },
+          "f1_domain_bootstrap_ci95": [
+            0.2873627884600653,
+            0.31551913856116337
+          ]
+        },
+        "without_largest_domain": {
+          "accuracy": 0.360168949187252,
+          "precision": 0.30010056026432985,
+          "recall": 0.9426895306859205,
+          "f1": 0.4552686062983546,
+          "roc_auc": 0.5878398545765557,
+          "brier_score": 0.6336656601060261,
+          "confusion_matrix": {
+            "tp": 2089,
+            "fp": 4872,
+            "tn": 725,
+            "fn": 127
+          },
+          "f1_domain_bootstrap_ci95": [
+            0.31147573463062495,
+            0.6082756309011959
+          ]
+        }
+      }
     }
   }
 }
