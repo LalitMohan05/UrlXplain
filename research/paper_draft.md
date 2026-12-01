@@ -1,4 +1,4 @@
-# Beyond Random Splits: Evaluating Explainable Phishing URL Detection Under Domain Shift
+# Beyond Random Splits: Evaluating Phishing URL Detection on Unseen Domains and External Data
 
 > **Working draft.** This is a starting point for a student paper, not a submission-ready manuscript. Verify dataset citations, label provenance, venue requirements, and all results before submitting. DeepURLBench is listed as CC BY-NC 4.0; this draft is for non-commercial research, and the raw dataset is not redistributed.
 

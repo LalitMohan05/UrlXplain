@@ -2,7 +2,7 @@
 
 ## Working paper title
 
-**Beyond Random Splits: Evaluating Explainable Phishing URL Detection Under Domain Shift**
+**Beyond Random Splits: Evaluating Phishing URL Detection on Unseen Domains and External Data**
 
 ## Research question
 
