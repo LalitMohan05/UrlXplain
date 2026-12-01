@@ -88,6 +88,18 @@ python -m app.evaluate --research-dataset ../data/PhiUSIIL_Phishing_URL_Dataset.
 
 The research command trains each available classifier in both five-fold protocols, groups all subdomains by eTLD+1 using the bundled Public Suffix List, and writes pooled out-of-fold scores, per-fold metrics, means, standard deviations, and paired 95% domain-cluster bootstrap intervals for F1 and the split-method difference to `ml-service/artifacts/research_evaluation.json`. The bootstrap defaults to 1,000 repetitions and seed `2026`; override with `--bootstrap-repetitions`. The intervals condition on the repeated out-of-fold predictions and do not capture all model-training or dataset-source uncertainty. The evaluation does not use trusted-host policy or Safe Browsing results; it isolates the trained models. No Public Suffix List network fetch is performed.
 
+For the optional **DeepURLBench external evaluation**, place the official `urls_without_dns.parquet` file at `data/external/DeepURLBench/urls_without_dns.parquet`, then run:
+
+```sh
+docker compose build ml-service
+docker compose run --rm --no-deps ml-service python -m app.evaluate_external \
+  --phiusiil /app/data/PhiUSIIL_Phishing_URL_Dataset.csv \
+  --deepurlbench /app/data/external/DeepURLBench/urls_without_dns.parquet \
+  --sample-per-class 5000 --sampling-seed 42026 --bootstrap-repetitions 2000
+```
+
+This scans the Parquet file in batches, excludes its malware class, removes exact URL and registered-domain overlap with PhiUSIIL, keeps one URL per unseen registered domain, and reports metrics plus domain-bootstrap intervals. The source data is licensed CC BY-NC 4.0; cite the dataset and its paper, do not redistribute the raw file, and check publication reuse terms. URLs are treated as offline data and must never be visited or resolved. The raw file and `data/external/` are Git-ignored. See `research/dataset_audit_deepurlbench.md` for the sampling audit, limitations, and current results.
+
 Sample data is deterministic and intended only for smoke tests and interface development; it is not a meaningful benchmark.
 
 ## Run locally without Docker

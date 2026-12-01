@@ -1,0 +1,164 @@
+{
+  "experiment": "external_domain_disjoint_evaluation_on_deepurlbench",
+  "deepurlbench_source": "https://huggingface.co/datasets/DeepInstinct/DeepURLBench",
+  "deepurlbench_revision": "945f24e377db6a605e6a43a18e479451d9c1e61d",
+  "deepurlbench_file": "urls_without_dns.parquet",
+  "deepurlbench_file_sha256": "f39c11f915169accf5bd8e553026cd006f7b93de7da0f914a36ee309f7f4dfce",
+  "phiusiil_file": "PhiUSIIL_Phishing_URL_Dataset.csv",
+  "phiusiil_file_sha256": "a236549cd369cd80bd478ff8e1779cbf44c58d5c3f79f7a51a1adbed7d06d1c6",
+  "phiusiil_source_mode": "raw URL column: URL",
+  "phiusiil_training_rows": 235795,
+  "deepurlbench_rows_scanned": 22192924,
+  "deepurlbench_labels_used": {
+    "benign": 0,
+    "phishing": 1
+  },
+  "deepurlbench_malware_rows_excluded": true,
+  "feature_count": 25,
+  "sampling": {
+    "strategy": "deterministic, label-stratified uniform row sample by seeded random priorities; remove exact canonical URL and training eTLD+1 overlap; retain one URL per unseen eTLD+1; remove eTLD+1 groups carrying both labels",
+    "sample_per_class_before_filtering": 5000,
+    "seed": 42026,
+    "sampled_rows": {
+      "benign": 5000,
+      "phishing": 5000
+    },
+    "overlap_audit": {
+      "by_label": {
+        "benign": {
+          "sampled_rows": 5000,
+          "exact_url_overlap_rows": 4,
+          "training_domain_overlap_rows": 661,
+          "duplicate_external_urls": 0
+        },
+        "phishing": {
+          "sampled_rows": 5000,
+          "exact_url_overlap_rows": 13,
+          "training_domain_overlap_rows": 574,
+          "duplicate_external_urls": 0
+        }
+      },
+      "domains_with_both_labels_removed": 2
+    },
+    "test_rows_by_label": {
+      "benign": 4186,
+      "phishing": 1620
+    },
+    "test_registered_domains": 5806,
+    "first_seen_min": "2011-08-11 14:57:19",
+    "first_seen_max": "2023-03-06 14:40:39"
+  },
+  "threshold": 0.5,
+  "class_prevalence": {
+    "phishing_fraction": 0.2790217016879091,
+    "benign_fraction": 0.7209782983120909
+  },
+  "baselines": {
+    "always_phishing": {
+      "accuracy": 0.2790217016879091,
+      "precision": 0.2790217016879091,
+      "recall": 1.0,
+      "f1": 0.4363048747643415,
+      "roc_auc": 0.5,
+      "brier_score": 0.7209782983120909,
+      "confusion_matrix": {
+        "tp": 1620,
+        "fp": 4186,
+        "tn": 0,
+        "fn": 0
+      }
+    },
+    "always_benign": {
+      "accuracy": 0.7209782983120909,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "roc_auc": 0.5,
+      "brier_score": 0.2790217016879091,
+      "confusion_matrix": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 4186,
+        "fn": 1620
+      }
+    }
+  },
+  "bootstrap": {
+    "unit": "registered domain (eTLD+1); one test URL per domain",
+    "repetitions": 2000,
+    "seed": 2026,
+    "confidence_level": 0.95,
+    "note": "Intervals condition on the deterministic external sample and models trained on all PhiUSIIL rows; they do not capture dataset-source or model-training uncertainty."
+  },
+  "models": {
+    "Logistic Regression": {
+      "accuracy": 0.3472270065449535,
+      "precision": 0.28700431880643895,
+      "recall": 0.9024691358024691,
+      "f1": 0.43550789395293416,
+      "roc_auc": 0.5356817699209003,
+      "brier_score": 0.6424796320025237,
+      "confusion_matrix": {
+        "tp": 1462,
+        "fp": 3632,
+        "tn": 554,
+        "fn": 158
+      },
+      "predicted_phishing_fraction_at_threshold": 0.8773682397519807,
+      "mean_phishing_probability_by_actual_label": {
+        "phishing": 0.9046468290347219,
+        "benign": 0.8716961183827513
+      },
+      "f1_domain_bootstrap_ci95": [
+        0.4208622387617927,
+        0.45058582840623834
+      ]
+    },
+    "Random Forest": {
+      "accuracy": 0.3437822941784361,
+      "precision": 0.28512558869701726,
+      "recall": 0.8969135802469136,
+      "f1": 0.43269803454437167,
+      "roc_auc": 0.566358024691358,
+      "brier_score": 0.639467098319321,
+      "confusion_matrix": {
+        "tp": 1453,
+        "fp": 3643,
+        "tn": 543,
+        "fn": 167
+      },
+      "predicted_phishing_fraction_at_threshold": 0.8777127109886325,
+      "mean_phishing_probability_by_actual_label": {
+        "phishing": 0.8932898018127529,
+        "benign": 0.8672811665830459
+      },
+      "f1_domain_bootstrap_ci95": [
+        0.41772077154252585,
+        0.44775705128213444
+      ]
+    },
+    "XGBoost": {
+      "accuracy": 0.3437822941784361,
+      "precision": 0.2847031065670468,
+      "recall": 0.8938271604938272,
+      "f1": 0.43185207277065313,
+      "roc_auc": 0.6021834981979909,
+      "brier_score": 0.6485750901167808,
+      "confusion_matrix": {
+        "tp": 1448,
+        "fp": 3638,
+        "tn": 548,
+        "fn": 172
+      },
+      "predicted_phishing_fraction_at_threshold": 0.8759903548053738,
+      "mean_phishing_probability_by_actual_label": {
+        "phishing": 0.8984421491622925,
+        "benign": 0.8718860745429993
+      },
+      "f1_domain_bootstrap_ci95": [
+        0.41696964227108635,
+        0.4468825085570094
+      ]
+    }
+  }
+}

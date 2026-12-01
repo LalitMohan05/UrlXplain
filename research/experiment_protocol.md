@@ -62,7 +62,21 @@ A paired registered-domain bootstrap (1,000 resamples; 95% percentile intervals)
 | Random Forest | −0.34 pp | [−0.72, −0.05] |
 | XGBoost | −0.45 pp | [−0.94, −0.04] |
 
-The interval includes zero for Logistic Regression but not for the two tree models in this conditional bootstrap. This is not a causal test of domain shift and does not establish performance on future data: the bootstrap resamples the existing domains and conditions on the cross-validation predictions, without refitting models for each resample. The three seeds reuse the same dataset and do not replace an independent cross-dataset or temporal evaluation. The dataset may contain label noise or collection-specific patterns, and these results do not prove the system is “pinpoint accurate.”
+The interval includes zero for Logistic Regression but not for the two tree models in this conditional bootstrap. This is not a causal test of domain shift and does not establish performance on future data: the bootstrap resamples the existing domains and conditions on the cross-validation predictions, without refitting models for each resample. The dataset may contain label noise or collection-specific patterns, and these results do not prove the system is “pinpoint accurate.”
+
+## External evaluation on DeepURLBench
+
+To check whether the PhiUSIIL results transfer to another source, the three fixed model configurations were refit on all 235,795 PhiUSIIL rows and tested on a deterministic DeepURLBench sample. DeepURLBench labels `benign`, `phishing`, and `malware`; only benign and phishing rows were used. The sample was stratified at 5,000 URLs per class (seed `42026`), then exact canonical URL overlaps and all eTLD+1 overlaps with PhiUSIIL were excluded. One URL was kept per unseen eTLD+1, and two domains carrying both labels were removed. The final test contains 4,186 benign and 1,620 phishing URLs across 5,806 unseen registered domains. The threshold remained `0.5`. The first-seen dates span 2011-08-11 to 2023-03-06; this is not a future-only temporal test because PhiUSIIL has no corresponding per-row timestamps.
+
+| Model | Precision | Recall | F1 | 95% domain-bootstrap F1 interval | ROC-AUC | Brier score |
+|---|---:|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.2870 | 0.9025 | 0.4355 | [0.4209, 0.4506] | 0.5357 | 0.6425 |
+| Random Forest | 0.2851 | 0.8969 | 0.4327 | [0.4177, 0.4478] | 0.5664 | 0.6395 |
+| XGBoost | 0.2847 | 0.8938 | 0.4319 | [0.4170, 0.4469] | 0.6022 | 0.6486 |
+
+On this sample, an always-phishing baseline has F1 `0.4363`; all three trained models are at or slightly below that baseline. They classify about 87.6–87.8% of the URLs as phishing even though 27.9% of this test sample is labeled phishing. This indicates severe cross-dataset degradation and a substantial score/distribution shift in this sample. The within-PhiUSIIL CV scores therefore should not be presented as evidence of comparable generalization to external URLs. This single external sample does not prove live-world performance or identify the cause of the shift; collection and label differences may contribute.
+
+The external evaluation procedure, sampling audit, file hashes, metrics, and license notes are documented in [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md); machine-readable metrics are in [`results/deepurlbench_external_evaluation.json`](results/deepurlbench_external_evaluation.json). DeepURLBench is listed as CC BY-NC 4.0; the raw dataset is not committed or redistributed.
 
 ## Metrics
 
@@ -86,8 +100,7 @@ The report is written to `ml-service/artifacts/research_evaluation.json` in the 
 
 ## Next steps before submitting a paper
 
-1. Add confidence intervals bootstrapped by registered domain; the current repeat/fold standard deviations are not confidence intervals.
-2. Evaluate on a genuinely independent labeled dataset with compatible URL and label semantics.
+1. Repeat external evaluation on a second independently sourced dataset, and document any source/label overlap before describing it as independent.
+2. Select an operating threshold on validation data (not the external test) and report the false-positive/false-negative tradeoff; the present external scores use the pre-fixed `0.5` threshold.
 3. Run ablations for homepage canonicalization and feature groups, keeping all preprocessing inside each training fold.
-4. Decide the operating threshold on validation data, not on the final test folds, and report its false-positive/false-negative tradeoff.
-5. Add related-work citations from sources you have read and verify the PhiUSIIL citation/license. Do not describe Google Safe Browsing or the local policy as model results unless they are separately evaluated.
+4. Add related-work citations from sources you have read and verify dataset citations and reuse terms. Do not describe Google Safe Browsing or the local policy as model results unless they are separately evaluated.
