@@ -1,7 +1,9 @@
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 
-from app.evaluate import cross_dataset_report
+from app import evaluate as evaluate_module
+from app.evaluate import cross_dataset_report, run_research_evaluation
 from app.features import FEATURE_NAMES, extract_features
 from app.train import load_dataset
 
@@ -46,7 +48,7 @@ def test_phiusiil_numeric_fallback_maps_only_url_features(tmp_path):
     assert labels.tolist() == [1, 0, 1, 0]
     assert features["url_length"].tolist() == [48.0, 77.0, 39.0, 83.0]
     assert features["has_ip_address"].tolist() == [0.0, 0.0, 0.0, 1.0]
-    assert features["path_length"].eq(0).all()
+    assert (features["path_length"] == 0).all()
     assert "LineOfCode" not in features.columns
 
 
@@ -60,6 +62,37 @@ def test_sample_size_preserves_both_classes(tmp_path):
 
     assert len(features) == 20
     assert sampled_labels.value_counts().to_dict() == {0: 10, 1: 10}
+
+
+def test_research_evaluation_groups_registered_domains_without_leakage(tmp_path, monkeypatch):
+    urls = []
+    labels = []
+    for index in range(12):
+        urls.extend([f"https://safe{index}.com/", f"https://www.safe{index}.com/profile/{index}"])
+        labels.extend([1, 1])
+        urls.extend([f"http://login.bad{index}.net/verify?token={index}", f"http://www.bad{index}.net/account/{index}"])
+        labels.extend([0, 0])
+    dataset = tmp_path / "grouped.csv"
+    pd.DataFrame({"URL": urls, "label": labels}).to_csv(dataset, index=False)
+    monkeypatch.setattr(evaluate_module, "build_models", lambda: {"Logistic Regression": LogisticRegression(max_iter=300)})
+
+    output = tmp_path / "research_report.json"
+    report = run_research_evaluation(dataset, folds=3, output=output, repeats=2)
+
+    assert report["registered_domains"] == 24
+    assert report["repeats"] == 2
+    assert report["class_counts"] == {"legitimate": 24, "phishing": 24}
+    assert report["grouping_method"].startswith("eTLD+1")
+    assert len(report["dataset_sha256"]) == 64
+    assert report["software_versions"]["tldextract"] != "not installed"
+    random_folds = report["random_stratified"]["Logistic Regression"]["folds"]
+    assert any(fold["overlap_registered_domains"] > 0 for fold in random_folds)
+    grouped = report["registered_domain_disjoint"]["Logistic Regression"]
+    assert len(grouped["folds"]) == 6
+    assert all(fold["overlap_registered_domains"] == 0 for fold in grouped["folds"])
+    assert sum(fold["test_rows"] for fold in grouped["folds"]) == 2 * len(urls)
+    assert "brier_score" in grouped["pooled_oof"]
+    assert output.exists()
 
 
 def test_external_cross_dataset_report_compares_all_models(tmp_path):

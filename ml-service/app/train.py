@@ -50,16 +50,21 @@ def load_dataset(csv_path: str|Path, sample_size: int|None=None):
         X, _, y, _ = train_test_split(X,y,train_size=sample_size,random_state=42,stratify=y)
     return X.astype(float), y.astype(int), source_mode
 
-def train(csv_path: str|Path, sample_size: int|None=None):
-    ARTIFACTS.mkdir(parents=True,exist_ok=True)
-    X,y,mode=load_dataset(csv_path,sample_size)
-    if y.nunique()<2: raise ValueError("Training data must contain both legitimate (1) and phishing (0) classes")
-    xtr,xte,ytr,yte=train_test_split(X,y,test_size=.2,random_state=42,stratify=y)
+def build_models():
     models={"Logistic Regression":make_pipeline(StandardScaler(),LogisticRegression(max_iter=1500,class_weight="balanced",random_state=42)),"Random Forest":RandomForestClassifier(n_estimators=140,max_depth=18,min_samples_leaf=2,class_weight="balanced_subsample",random_state=42,n_jobs=-1)}
     try:
         from xgboost import XGBClassifier
         models["XGBoost"]=XGBClassifier(n_estimators=130,max_depth=5,learning_rate=.08,subsample=.9,colsample_bytree=.9,eval_metric="logloss",n_jobs=2,random_state=42)
     except ImportError: pass
+    return models
+
+
+def train(csv_path: str|Path, sample_size: int|None=None):
+    ARTIFACTS.mkdir(parents=True,exist_ok=True)
+    X,y,mode=load_dataset(csv_path,sample_size)
+    if y.nunique()<2: raise ValueError("Training data must contain both legitimate (1) and phishing (0) classes")
+    xtr,xte,ytr,yte=train_test_split(X,y,test_size=.2,random_state=42,stratify=y)
+    models=build_models()
     metrics={}; trained={}
     for name,model in models.items():
         model.fit(xtr,ytr); trained[name]=model

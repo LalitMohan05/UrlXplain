@@ -1,11 +1,15 @@
 from __future__ import annotations
-import argparse, json, random
+import argparse, hashlib, ipaddress, json, platform, random
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
-import numpy as np, pandas as pd
-from sklearn.metrics import accuracy_score,precision_score,recall_score,f1_score,roc_auc_score,confusion_matrix
-from .features import FEATURE_NAMES, extract_features, normalize_url
-from .train import load_dataset, ARTIFACTS
 import joblib
+import numpy as np, pandas as pd
+from sklearn.base import clone
+from sklearn.metrics import accuracy_score,precision_score,recall_score,f1_score,roc_auc_score,confusion_matrix,brier_score_loss
+from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
+from .features import FEATURE_NAMES, extract_features, normalize_url
+from .train import load_dataset, ARTIFACTS, URL_CANDIDATES, build_models
 
 def perturb_url(url:str, rng:random.Random|None=None)->list[tuple[str,str]]:
     rng=rng or random.Random(7); n=normalize_url(url); parts=urlsplit(n)
@@ -36,5 +40,207 @@ def evaluate(external_dataset=None):
     report["robustness"]=robustness_report(bundle,urls)
     if external_dataset: report["cross_dataset"]=[cross_dataset_report(bundle,external_dataset)]
     (ARTIFACTS/"evaluation.json").write_text(json.dumps(report,indent=2)); return report
+def _registered_domain(url: str, extractor) -> str:
+    try:
+        host=(urlsplit(normalize_url(url)).hostname or "").lower().rstrip(".")
+    except ValueError:
+        host=""
+    if not host:
+        return "<missing-host>"
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        pass
+    suffix=extractor(host).top_domain_under_public_suffix
+    return suffix or host
+
+
+def _positive_phishing_probability(model, X):
+    classes=list(model.classes_)
+    legitimate_index=classes.index(1) if 1 in classes else 1
+    return 1.0-model.predict_proba(X)[:,legitimate_index]
+
+
+def _research_metrics(actual, probabilities):
+    predictions=(probabilities>=.5).astype(int)
+    tn,fp,fn,tp=confusion_matrix(actual,predictions,labels=[0,1]).ravel()
+    return {
+        "accuracy":float(accuracy_score(actual,predictions)),
+        "precision":float(precision_score(actual,predictions,zero_division=0)),
+        "recall":float(recall_score(actual,predictions,zero_division=0)),
+        "f1":float(f1_score(actual,predictions,zero_division=0)),
+        "roc_auc":float(roc_auc_score(actual,probabilities)) if len(np.unique(actual))==2 else 0.0,
+        "brier_score":float(brier_score_loss(actual,probabilities)),
+        "confusion_matrix":{"tp":int(tp),"fp":int(fp),"tn":int(tn),"fn":int(fn)},
+    }
+
+
+def _cross_validation_report(X, y, splitter, groups=None, domain_disjoint=False):
+    actual_all=(1-y.to_numpy()).astype(int)
+    outputs={}
+    out_of_fold={}
+    fold_splits=splitter.split(X,y,groups) if domain_disjoint else splitter.split(X,y)
+    for fold,(train_idx,test_idx) in enumerate(fold_splits,start=1):
+        fitted_models=build_models()
+        if not outputs:
+            outputs={name:[] for name in fitted_models}
+            out_of_fold={name:np.full(len(X),np.nan,dtype=float) for name in fitted_models}
+        train_domains=set(groups.iloc[train_idx]) if groups is not None else set()
+        test_domains=set(groups.iloc[test_idx]) if groups is not None else set()
+        overlap=len(train_domains & test_domains) if groups is not None else None
+        if domain_disjoint and overlap:
+            raise RuntimeError("Registered-domain leakage detected in a domain-disjoint fold")
+        for name,prototype in fitted_models.items():
+            model=clone(prototype)
+            model.fit(X.iloc[train_idx],y.iloc[train_idx])
+            probabilities=_positive_phishing_probability(model,X.iloc[test_idx])
+            actual=actual_all[test_idx]
+            out_of_fold[name][test_idx]=probabilities
+            outputs[name].append({
+                "fold":fold,
+                "train_rows":int(len(train_idx)),
+                "test_rows":int(len(test_idx)),
+                "overlap_registered_domains":overlap,
+                "metrics":_research_metrics(actual,probabilities),
+            })
+    report={}
+    for name,folds in outputs.items():
+        metric_names=["accuracy","precision","recall","f1","roc_auc","brier_score"]
+        fold_summary={}
+        for metric in metric_names:
+            values=[row["metrics"][metric] for row in folds]
+            fold_summary[metric]={"mean":float(np.mean(values)),"std":float(np.std(values,ddof=1)) if len(values)>1 else 0.0}
+        report[name]={"folds":folds,"fold_mean_std":fold_summary,"pooled_oof":_research_metrics(actual_all,out_of_fold[name])}
+    return report,out_of_fold
+
+
+def _combine_cv_runs(runs, probabilities_by_seed, actual_by_seed):
+    model_names=list(runs[0]["models"])
+    metric_names=["accuracy","precision","recall","f1","roc_auc","brier_score"]
+    combined={}
+    for name in model_names:
+        folds=[]
+        for run in runs:
+            seed=run["seed"]
+            for fold in run["models"][name]["folds"]:
+                folds.append({"seed":seed,**fold})
+        fold_summary={}
+        for metric in metric_names:
+            values=[row["metrics"][metric] for row in folds]
+            fold_summary[metric]={"mean":float(np.mean(values)),"std":float(np.std(values,ddof=1)) if len(values)>1 else 0.0}
+        per_seed=[]
+        for seed,actual in actual_by_seed:
+            per_seed.append({"seed":seed,"metrics":_research_metrics(actual,probabilities_by_seed[seed][name])})
+        combined_probabilities=np.concatenate([probabilities_by_seed[seed][name] for seed,_ in actual_by_seed])
+        combined_actual=np.concatenate([actual for _,actual in actual_by_seed])
+        repeat_summary={}
+        for metric in metric_names:
+            values=[row["metrics"][metric] for row in per_seed]
+            repeat_summary[metric]={"mean":float(np.mean(values)),"std":float(np.std(values,ddof=1)) if len(values)>1 else 0.0}
+        combined[name]={
+            "folds":folds,
+            "fold_mean_std":fold_summary,
+            "per_seed_pooled_oof":per_seed,
+            "repeat_pooled_mean_std":repeat_summary,
+            "pooled_oof":_research_metrics(combined_actual,combined_probabilities),
+        }
+    return combined
+
+
+def run_research_evaluation(dataset: str|Path, folds: int=5, output: str|Path|None=None, repeats: int=3):
+    if folds<2:
+        raise ValueError("Research evaluation requires at least two folds")
+    if repeats<1:
+        raise ValueError("Research evaluation requires at least one repeat")
+    X,y,mode=load_dataset(dataset)
+    if y.nunique()!=2:
+        raise ValueError("Research evaluation requires both legitimate and phishing labels")
+    columns=pd.read_csv(dataset,nrows=0).columns
+    url_col=next((column for column in URL_CANDIDATES if column in columns),None)
+    if not url_col:
+        raise ValueError("Domain-disjoint evaluation requires a raw URL column")
+    df=pd.read_csv(dataset,usecols=[url_col],low_memory=False)
+    urls=df.loc[X.index,url_col].fillna("").astype(str)
+    try:
+        import tldextract
+    except ImportError as exc:
+        raise RuntimeError("Install requirements-research.txt to run registered-domain evaluation") from exc
+    extractor=tldextract.TLDExtract(suffix_list_urls=())
+    groups=urls.map(lambda url:_registered_domain(url,extractor))
+    groups.index=X.index
+    minimum_domains=min(groups.loc[y.eq(label)].nunique() for label in (0,1))
+    if minimum_domains<folds:
+        raise ValueError(f"Each class needs at least {folds} registered domains; the smaller class has {minimum_domains}")
+    seeds=[42+index for index in range(repeats)]
+    random_runs=[]; grouped_runs=[]; random_probabilities={}; grouped_probabilities={}; actual_by_seed=[]
+    for seed in seeds:
+        random_cv=StratifiedKFold(n_splits=folds,shuffle=True,random_state=seed)
+        grouped_cv=StratifiedGroupKFold(n_splits=folds,shuffle=True,random_state=seed)
+        random_report,random_oof=_cross_validation_report(X,y,random_cv,groups)
+        grouped_report,grouped_oof=_cross_validation_report(X,y,grouped_cv,groups,domain_disjoint=True)
+        random_runs.append({"seed":seed,"models":random_report})
+        grouped_runs.append({"seed":seed,"models":grouped_report})
+        random_probabilities[seed]=random_oof
+        grouped_probabilities[seed]=grouped_oof
+        actual_by_seed.append((seed,(1-y.to_numpy()).astype(int)))
+    result={
+        "experiment":"random_vs_registered_domain_disjoint_cross_validation",
+        "dataset":Path(dataset).name,
+        "source_mode":mode,
+        "rows":int(len(X)),
+        "features":len(FEATURE_NAMES),
+        "class_counts":{"legitimate":int((y==1).sum()),"phishing":int((y==0).sum())},
+        "registered_domains":int(groups.nunique()),
+        "folds_per_repeat":folds,
+        "repeats":repeats,
+        "seeds":seeds,
+        "positive_metric_class":"Phishing (dataset label 0)",
+        "threshold":0.5,
+        "reputation_policy_included":False,
+        "feature_names":FEATURE_NAMES,
+        "models":list(build_models()),
+        "dataset_sha256":_sha256_file(dataset),
+        "software_versions":_software_versions(),
+        "random_stratified":_combine_cv_runs(random_runs,random_probabilities,actual_by_seed),
+        "registered_domain_disjoint":_combine_cv_runs(grouped_runs,grouped_probabilities,actual_by_seed),
+        "grouping_method":"eTLD+1 from tldextract's bundled Public Suffix List; no network fetch",
+    }
+    destination=Path(output) if output else ARTIFACTS/"research_evaluation.json"
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    result["report_file"]=str(destination)
+    destination.write_text(json.dumps(result,indent=2))
+    return result
+
+
+def _sha256_file(path: str|Path) -> str:
+    digest=hashlib.sha256()
+    with Path(path).open("rb") as file:
+        for chunk in iter(lambda:file.read(1024*1024),b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _software_versions() -> dict[str,str]:
+    packages={"pandas":"pandas","numpy":"numpy","scikit_learn":"scikit-learn","tldextract":"tldextract","xgboost":"xgboost"}
+    versions={"python":platform.python_version()}
+    for key,package in packages.items():
+        try:
+            versions[key]=version(package)
+        except PackageNotFoundError:
+            versions[key]="not installed"
+    return versions
+
+
 if __name__=="__main__":
-    p=argparse.ArgumentParser(); p.add_argument("--external-dataset"); a=p.parse_args(); print(json.dumps(evaluate(a.external_dataset),indent=2))
+    p=argparse.ArgumentParser()
+    p.add_argument("--external-dataset")
+    p.add_argument("--research-dataset")
+    p.add_argument("--folds",type=int,default=5)
+    p.add_argument("--repeats",type=int,default=3)
+    p.add_argument("--output")
+    a=p.parse_args()
+    if a.research_dataset:
+        print(json.dumps(run_research_evaluation(a.research_dataset,folds=a.folds,output=a.output,repeats=a.repeats),indent=2))
+    else:
+        print(json.dumps(evaluate(a.external_dataset),indent=2))

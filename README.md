@@ -74,13 +74,19 @@ Generate development data or train explicitly:
 python -m venv .venv
 . .venv/bin/activate
 pip install -r ml-service/requirements.txt
+# Only needed for the registered-domain research evaluation:
+pip install -r ml-service/requirements-research.txt
 cd ml-service
 python scripts/generate_sample_data.py --output ../data/sample_urls.csv --rows 1200
 python -m app.train --dataset ../data/sample_urls.csv --sample-size 800
 python -m app.evaluate
 # With an optional labeled external CSV:
 python -m app.evaluate --external-dataset ../data/external_urls.csv
+# Reproducible five-fold random vs registered-domain-disjoint research evaluation:
+python -m app.evaluate --research-dataset ../data/PhiUSIIL_Phishing_URL_Dataset.csv --folds 5 --repeats 3
 ```
+
+The research command trains each available classifier in both five-fold protocols, groups all subdomains by eTLD+1 using the bundled Public Suffix List, and writes pooled out-of-fold scores, per-fold metrics, means, and standard deviations to `ml-service/artifacts/research_evaluation.json`. It does not use the trusted-host policy or Safe Browsing results; this isolates the trained models. No Public Suffix List network fetch is performed.
 
 Sample data is deterministic and intended only for smoke tests and interface development; it is not a meaningful benchmark.
 
