@@ -94,6 +94,19 @@ After overlap filtering, this sample contains 8,732 URLs across 6,526 unseen dom
 
 DeepURLBench is listed as CC BY-NC 4.0; the raw dataset is not committed or redistributed. See the audit for source-label caveats, license notes, and reproduction details.
 
+## Second external evaluation on URL-Phish
+
+As a second external source, we evaluated the same fixed classifiers on URL-Phish version 2 (Mendeley Data DOI `10.17632/65z9twcx3r.2`). We used only its raw URL and label columns, ignored its precomputed features, excluded all PhiUSIIL eTLD+1 domains, and sampled one URL uniformly from each of 10,000 eligible domains (seed `42028`). The CSV has no per-URL timestamp, so this is not a temporal test. The fixed threshold remains `0.5`.
+
+| Model | Precision | Recall | F1 (95% domain-bootstrap interval) | F1 difference vs. always-phishing (95% paired interval) | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.0584 | 0.8603 | 0.1093 [0.0995, 0.1194] | +0.0152 [+0.0113, +0.0193] | 0.6828 |
+| Random Forest | 0.0582 | 0.8603 | 0.1090 [0.0992, 0.1191] | +0.0149 [+0.0111, +0.0189] | 0.7030 |
+| XGBoost | 0.0583 | 0.8603 | 0.1092 [0.0993, 0.1192] | +0.0150 [+0.0112, +0.0190] | 0.5948 |
+| Always predict phishing | 0.0494 | 1.0000 | 0.0941 | — | 0.5000 |
+
+The domain-uniform test sample contains 9,506 benign and 494 phishing-labeled URLs (4.94% positive). The paired bootstrap difference intervals are above zero conditional on the selected sample and fitted models, but precision is only about 5.8% and models flag roughly 73% of URLs as phishing. This is some ranking signal with a high false-positive burden, not deployment-ready classification. The 4.94% label share is sample-specific, not an estimate of real-world prevalence. Dataset, label, and model-training uncertainty remain outside these intervals. The dataset record lists CC BY 4.0; the CSV hash, label caveats, exact overlap counts, license notes, and full results are in [`dataset_audit_url_phish.md`](dataset_audit_url_phish.md) and [`results/url_phish_external_evaluation.json`](results/url_phish_external_evaluation.json). Raw data remains local and uncommitted.
+
 ## Metrics
 
 - **Precision:** of URLs flagged as phishing, the fraction labeled phishing.
@@ -116,7 +129,7 @@ The report is written to `ml-service/artifacts/research_evaluation.json` in the 
 
 ## Next steps before submitting a paper
 
-1. Repeat external evaluation on a second independently sourced dataset, and document any source/label overlap before describing it as independent.
-2. Select an operating threshold on validation data (not the external test) and report the false-positive/false-negative tradeoff; the present external scores use the pre-fixed `0.5` threshold.
+1. A second external dataset (URL-Phish) has now been evaluated after strict training-domain exclusion. Before describing it as an independent replication, obtain the original PhiUSIIL source paper and check whether its upstream feeds overlap ROR or PhishTank; consider a third source if that provenance cannot be resolved.
+2. Select an operating threshold on validation data (not the external test) and report the false-positive/false-negative tradeoff; the reported external scores use the pre-fixed `0.5` threshold.
 3. Run ablations for homepage canonicalization and feature groups, keeping all preprocessing inside each training fold.
 4. Add related-work citations from sources you have read and verify dataset citations and reuse terms. Do not describe Google Safe Browsing or the local policy as model results unless they are separately evaluated.

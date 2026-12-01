@@ -100,6 +100,18 @@ docker compose run --rm --no-deps ml-service python -m app.evaluate_external \
 
 This scans the Parquet file in batches to create two estimates, excluding malware: (1) a uniform sample of eligible unseen registered domains across the full corpus, with one seeded-random URL selected per domain, and (2) a separate uniform sample of URL rows, with training URL/domain overlaps removed. It reports domain-bootstrap intervals for each. The two samples have different label proportions because they use different sampling units; neither proportion estimates live-web prevalence. The source data is licensed CC BY-NC 4.0; cite the dataset and its paper, do not redistribute the raw file, and check publication reuse terms. URLs are treated as offline data and must never be visited or resolved. The raw file and `data/external/` are Git-ignored. See `research/dataset_audit_deepurlbench.md` for the sampling audit, limitations, and current results.
 
+For the second external source, obtain **URL-Phish version 2** from [Mendeley Data](https://data.mendeley.com/datasets/65z9twcx3r/2) and place `Dataset.csv` at `data/external/URL-Phish-v2/Dataset.csv`. Rebuild the ML image and run:
+
+```sh
+docker compose build ml-service
+docker compose run --rm --no-deps ml-service python -m app.evaluate_url_phish \
+  --phiusiil /app/data/PhiUSIIL_Phishing_URL_Dataset.csv \
+  --url-phish /app/data/external/URL-Phish-v2/Dataset.csv \
+  --sample-size 10000 --seed 42028 --bootstrap-repetitions 2000
+```
+
+The evaluator uses only raw URLs and labels, excludes all PhiUSIIL registered domains, samples one URL per unseen domain, and reports a paired domain-bootstrap comparison with an always-phishing baseline. The CSV's source labels have limitations and it has no per-URL timestamps; do not describe this as a temporal evaluation. The dataset record lists CC BY 4.0; attribute the source and confirm upstream and venue reuse terms. Never visit the URLs. Full audit and results are in `research/dataset_audit_url_phish.md`; raw data stays local and Git-ignored.
+
 Sample data is deterministic and intended only for smoke tests and interface development; it is not a meaningful benchmark.
 
 ## Run locally without Docker

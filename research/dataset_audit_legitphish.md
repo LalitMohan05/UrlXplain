@@ -22,11 +22,12 @@ The external URLs were compared with the local PhiUSIIL corpus using a consisten
 
 The dataset paper describes using UCI among its phishing-source repositories. That may explain the substantial overlap, but the audit does not establish the precise provenance of every duplicated record. This finding is a useful warning: an external dataset's separate DOI does not by itself guarantee independent examples.
 
-## Candidate for the next audit
+## Follow-up external datasets
 
-DeepURLBench is a more promising candidate to inspect because it provides raw URLs, labels (`benign`, `phishing`, and `malware`), and `first_seen` timestamps. Its authors describe multi-vendor threat-intelligence labeling and temporal evaluation. The Hugging Face copy is about 40.2 million rows / 2.04 GB and is licensed CC BY-NC 4.0, so it is much larger and more restrictive than the current dataset. A possible study subset would compare only `phishing` with `benign`, retain a time-based holdout, recompute UrlXplain's URL-only features, and first audit overlap with PhiUSIIL. Do not mix the `malware` class into a phishing-only claim without changing the research question.
+The earlier candidate DeepURLBench was later audited and evaluated with malware excluded; see [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md). URL-Phish version 2 was also evaluated after excluding all PhiUSIIL registered domains; see [`dataset_audit_url_phish.md`](dataset_audit_url_phish.md). These are separate dataset sources, but differing and partly unresolved upstream label provenance means they should not be described as fully independent ground-truth replications without further evidence.
 
 Sources:
 
 - [DeepURLBench dataset card](https://huggingface.co/datasets/DeepInstinct/DeepURLBench)
 - Schvartzman et al., *A New Dataset and Methodology for Malicious URL Classification*, [arXiv:2501.00356](https://arxiv.org/abs/2501.00356)
+- [URL-Phish version 2 dataset record](https://data.mendeley.com/datasets/65z9twcx3r/2), DOI `10.17632/65z9twcx3r.2`

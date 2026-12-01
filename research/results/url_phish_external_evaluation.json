@@ -1,0 +1,160 @@
+{
+  "experiment": "external_uniform_unseen_domain_evaluation_on_url_phish",
+  "source": "https://data.mendeley.com/datasets/65z9twcx3r/2",
+  "source_doi": "10.17632/65z9twcx3r.2",
+  "source_license": "CC BY 4.0",
+  "source_file": "Dataset.csv",
+  "source_file_sha256": "d68b3cd0648dcf9c775347416ad1a8995e8a025921fbe3871ca6158d4db3c3a1",
+  "phiusiil_file": "PhiUSIIL_Phishing_URL_Dataset.csv",
+  "phiusiil_file_sha256": "a236549cd369cd80bd478ff8e1779cbf44c58d5c3f79f7a51a1adbed7d06d1c6",
+  "phiusiil_source_mode": "raw URL column: URL",
+  "phiusiil_training_rows": 235795,
+  "url_phish_rows_scanned": 116600,
+  "feature_count": 25,
+  "label_mapping": {
+    "0": "benign",
+    "1": "phishing"
+  },
+  "sampling": {
+    "strategy": "uniform sample of eligible eTLD+1 domains after excluding PhiUSIIL domains; one seeded-random URL per selected domain",
+    "sample_size_requested": 10000,
+    "seed": 42028,
+    "threshold": 0.5,
+    "input_rows": 116600,
+    "input_rows_by_label": {
+      "0": 100000,
+      "1": 16600
+    },
+    "exact_canonical_url_overlap_rows": 2665,
+    "exact_canonical_url_overlap_rows_by_label": {
+      "0": 2664,
+      "1": 1
+    },
+    "training_domain_overlap_rows": 23184,
+    "training_domain_overlap_rows_by_label": {
+      "0": 13061,
+      "1": 10123
+    },
+    "missing_host_rows": 0,
+    "duplicate_canonical_rows_removed": 1589,
+    "conflicting_canonical_urls_removed": 0,
+    "eligible_unique_domains_with_label": {
+      "benign": 79548,
+      "phishing": 4117
+    },
+    "eligible_unique_domains": 83659,
+    "eligible_unique_urls": 92219,
+    "selected_domains": 10000,
+    "selected_rows_by_label": {
+      "benign": 9506,
+      "phishing": 494
+    },
+    "selected_mixed_label_domains_before_url_selection": 6
+  },
+  "class_prevalence": {
+    "phishing_fraction": 0.0494,
+    "benign_fraction": 0.9506
+  },
+  "always_phishing_baseline": {
+    "accuracy": 0.0494,
+    "precision": 0.0494,
+    "recall": 1.0,
+    "f1": 0.09414903754526396,
+    "roc_auc": 0.5,
+    "brier_score": 0.9506,
+    "confusion_matrix": {
+      "tp": 494,
+      "fp": 9506,
+      "tn": 0,
+      "fn": 0
+    }
+  },
+  "models": {
+    "Logistic Regression": {
+      "accuracy": 0.3074,
+      "precision": 0.05836308706399341,
+      "recall": 0.8603238866396761,
+      "f1": 0.10931069958847736,
+      "roc_auc": 0.682805170567747,
+      "brier_score": 0.6902050418935488,
+      "confusion_matrix": {
+        "tp": 425,
+        "fp": 6857,
+        "tn": 2649,
+        "fn": 69
+      },
+      "predicted_phishing_fraction_at_threshold": 0.7282,
+      "f1_domain_bootstrap_ci95": [
+        0.09949671689832736,
+        0.11939277286803078
+      ],
+      "f1_difference_vs_always_phishing": {
+        "estimate": 0.015161662043213397,
+        "domain_bootstrap_ci95": [
+          0.011318669437452678,
+          0.019259298406063732
+        ]
+      }
+    },
+    "Random Forest": {
+      "accuracy": 0.3054,
+      "precision": 0.058203231991235276,
+      "recall": 0.8603238866396761,
+      "f1": 0.1090302719343253,
+      "roc_auc": 0.7029728081390744,
+      "brier_score": 0.6765517328196134,
+      "confusion_matrix": {
+        "tp": 425,
+        "fp": 6877,
+        "tn": 2629,
+        "fn": 69
+      },
+      "predicted_phishing_fraction_at_threshold": 0.7302,
+      "f1_domain_bootstrap_ci95": [
+        0.09918388002069045,
+        0.1190754435632157
+      ],
+      "f1_difference_vs_always_phishing": {
+        "estimate": 0.014881234389061332,
+        "domain_bootstrap_ci95": [
+          0.011087094037122148,
+          0.018889321562278377
+        ]
+      }
+    },
+    "XGBoost": {
+      "accuracy": 0.3064,
+      "precision": 0.058283049917718044,
+      "recall": 0.8603238866396761,
+      "f1": 0.1091703056768559,
+      "roc_auc": 0.5948252584559848,
+      "brier_score": 0.6916639269247322,
+      "confusion_matrix": {
+        "tp": 425,
+        "fp": 6867,
+        "tn": 2639,
+        "fn": 69
+      },
+      "predicted_phishing_fraction_at_threshold": 0.7292,
+      "f1_domain_bootstrap_ci95": [
+        0.09930248190852742,
+        0.11924432087743023
+      ],
+      "f1_difference_vs_always_phishing": {
+        "estimate": 0.015021268131591936,
+        "domain_bootstrap_ci95": [
+          0.01121588015769619,
+          0.01902045857882461
+        ]
+      }
+    }
+  },
+  "bootstrap": {
+    "unit": "registered domain (eTLD+1); one URL observation per sampled domain",
+    "repetitions": 2000,
+    "seed": 2026,
+    "confidence_level": 0.95,
+    "note": "Intervals condition on the sampled domains and models trained on all PhiUSIIL rows; they do not capture dataset-source, label, or model-training uncertainty."
+  },
+  "date_limit": "The source CSV provides no per-URL collection timestamp; this is not a temporal test."
+}

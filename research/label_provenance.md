@@ -23,9 +23,15 @@ The [DeepURLBench paper](https://arxiv.org/abs/2501.00356) describes URLs gather
 
 These are the authors' labeling rules as reported in their paper, not labels independently checked by UrlXplain. In particular, `benign` should be read as “not flagged by the selected vendors under this procedure,” not as a guarantee that the URL was harmless. DeepURLBench is listed as CC BY-NC 4.0; see [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md) for the pinned data revision, safe-handling notes, and sample audit.
 
+## URL-Phish version 2
+
+The URL-Phish version-2 record lists 100,000 benign-labeled URLs derived from Research Organization Registry (ROR) data and 16,600 phishing-labeled URLs sourced from PhishTank. The dataset paper describes the benign sources as trusted organizations/domains and reports PhishTank collection from November 2024 through September 2025. The downloaded CSV contains no per-URL timestamp or evidence of individual label adjudication. We therefore treat these as source-assigned labels; the ROR origin is not itself proof that every URL was harmless, and PhishTank-derived labels are not independently re-adjudicated by UrlXplain. The audited version, hash, and overlap results are in [`dataset_audit_url_phish.md`](dataset_audit_url_phish.md).
+
+The Mendeley record lists CC BY 4.0 for the compiled dataset. The article's cited upstream sources (ROR and PhishTank) may have their own reuse terms, which should be checked separately before publication or redistribution.
+
 ## What this means for our comparison
 
-The datasets do not have demonstrably identical label definitions. DeepURLBench uses multi-vendor reputation evidence and explicit thresholds; the exact PhiUSIIL label-assignment evidence remains to be confirmed from its full source paper. Therefore, our external results measure agreement of the trained PhiUSIIL models with the labels supplied in this DeepURLBench sample. The observed degradation may reflect differences in URL populations, collection time, feature/label distributions, and label procedures; this experiment does not isolate one cause.
+The three sources do not have demonstrably identical label definitions. DeepURLBench uses multi-vendor reputation evidence and explicit thresholds; URL-Phish uses ROR-derived benign URLs and PhishTank-sourced phishing reports; the exact PhiUSIIL label-assignment evidence remains to be confirmed from its full source paper. Therefore, external results measure agreement of the trained PhiUSIIL models with labels supplied by each external dataset. Differences may reflect URL populations, collection time, features, and label procedures; these experiments do not isolate one cause. Exact URL and eTLD+1 overlap was removed against PhiUSIIL for the external test samples, but this does not establish fully independent upstream feeds.
 
 Do not describe either dataset's labels as independently verified ground truth by this project. Keep the claims scoped to these benchmark labels and this sampled evaluation.
 
@@ -35,3 +41,4 @@ Do not describe either dataset's labels as independently verified ground truth b
 - Prasad and Chandra, [*PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning*](https://doi.org/10.1016/j.cose.2023.103545), abstract supplied for this audit; it confirms the dataset counts and page-feature extraction approach but does not state the exact per-URL label-verification rule.
 - Schvartzman et al., [*A New Dataset and Methodology for Malicious URL Classification*](https://arxiv.org/abs/2501.00356), sections 3.1–3.3 and 3.6, accessed for DeepURLBench source, vendor-label heuristic, and timestamp notes.
 - DeepURLBench dataset card and repository, linked from [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md), for data schema, revision, and license.
+- Dam Minh and Tran Cong, [*A feature-engineered dataset of benign and phishing URLs for machine learning and large language models evaluation*](https://doi.org/10.1016/j.dib.2025.112162), and [URL-Phish version 2 Mendeley record](https://data.mendeley.com/datasets/65z9twcx3r/2), for ROR/PhishTank sources and the dataset license.
