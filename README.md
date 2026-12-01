@@ -95,10 +95,10 @@ docker compose build ml-service
 docker compose run --rm --no-deps ml-service python -m app.evaluate_external \
   --phiusiil /app/data/PhiUSIIL_Phishing_URL_Dataset.csv \
   --deepurlbench /app/data/external/DeepURLBench/urls_without_dns.parquet \
-  --sample-per-class 5000 --sampling-seed 42026 --bootstrap-repetitions 2000
+  --sample-size 10000 --sampling-seed 42026 --bootstrap-repetitions 2000
 ```
 
-This scans the Parquet file in batches, excludes its malware class, removes exact URL and registered-domain overlap with PhiUSIIL, keeps one URL per unseen registered domain, and reports metrics plus domain-bootstrap intervals. The source data is licensed CC BY-NC 4.0; cite the dataset and its paper, do not redistribute the raw file, and check publication reuse terms. URLs are treated as offline data and must never be visited or resolved. The raw file and `data/external/` are Git-ignored. See `research/dataset_audit_deepurlbench.md` for the sampling audit, limitations, and current results.
+This scans the Parquet file in batches and draws a deterministic uniform sample across its benign and phishing URL rows (excluding malware). It removes canonical URL and registered-domain overlap with PhiUSIIL, deduplicates canonical test URLs, retains distinct URLs from unseen domains, and reports domain-clustered bootstrap intervals. The reported class balance describes this sampled dataset, not live-web prevalence. The source data is licensed CC BY-NC 4.0; cite the dataset and its paper, do not redistribute the raw file, and check publication reuse terms. URLs are treated as offline data and must never be visited or resolved. The raw file and `data/external/` are Git-ignored. See `research/dataset_audit_deepurlbench.md` for the sampling audit, limitations, and current results.
 
 Sample data is deterministic and intended only for smoke tests and interface development; it is not a meaningful benchmark.
 

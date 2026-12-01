@@ -14,18 +14,18 @@ In repeated five-fold evaluation on PhiUSIIL, the three classifiers achieved poo
 
 ### External evaluation on DeepURLBench
 
-We evaluated the three fixed classifiers on a deterministic sample from DeepURLBench after fitting each model on all 235,795 PhiUSIIL rows. We used the dataset's benign and phishing labels and excluded malware. The final test set contained 5,806 URLs from 5,806 registered domains (4,186 benign and 1,620 phishing). Exact/canonical URL overlaps and registered domains present in PhiUSIIL were excluded, and the decision threshold was fixed at 0.5 before external scoring.
+We evaluated the three fixed classifiers on a deterministic uniform sample of 10,000 benign/phishing URL rows from DeepURLBench after fitting each model on all 235,795 PhiUSIIL rows. Malware rows were excluded. We removed exact/canonical URL overlaps and all registered domains present in PhiUSIIL, then removed duplicate canonical URLs. The final test contains 8,732 URLs from 6,526 unseen registered domains (5,597 benign and 3,135 phishing). Multiple distinct URLs per domain, including three domains with both labels, were retained; bootstrap resampling groups all URLs from a domain together. The threshold was fixed at 0.5 before external scoring.
 
 | Model | Precision | Recall | F1 (95% domain-bootstrap interval) | ROC-AUC | Brier score |
 |---|---:|---:|---:|---:|---:|
-| Logistic Regression | 0.2870 | 0.9025 | 0.4355 [0.4209, 0.4506] | 0.5357 | 0.6425 |
-| Random Forest | 0.2851 | 0.8969 | 0.4327 [0.4177, 0.4478] | 0.5664 | 0.6395 |
-| XGBoost | 0.2847 | 0.8938 | 0.4319 [0.4170, 0.4469] | 0.6022 | 0.6486 |
-| Always predict phishing | 0.2790 | 1.0000 | 0.4363 | 0.5000 | 0.7210 |
+| Logistic Regression | 0.3831 | 0.9649 | 0.5485 [0.3349, 0.6926] | 0.5937 | 0.5630 |
+| Random Forest | 0.3818 | 0.9614 | 0.5466 [0.3308, 0.6917] | 0.6042 | 0.5593 |
+| XGBoost | 0.3817 | 0.9595 | 0.5462 [0.3305, 0.6913] | 0.5723 | 0.5670 |
+| Always predict phishing | 0.3590 | 1.0000 | 0.5284 | 0.5000 | 0.6410 |
 
-At the fixed threshold, the trained models labeled approximately 87.6%–87.8% of this sample as phishing, although 27.9% of it carried the phishing label. Their F1 scores were at or slightly below the always-phishing baseline, and their ROC-AUC scores ranged from 0.5357 to 0.6022. Thus, the high within-PhiUSIIL cross-validation scores did not transfer to this external sample. This is evidence of poor transfer in the tested setting, not a measurement of live-web accuracy or proof that domain shift alone caused the degradation.
+At the fixed threshold, the models labeled approximately 90.2%–90.4% of this sample as phishing, although 35.9% of it carried the phishing label. Their F1 scores are modestly above the always-phishing baseline, but their ROC-AUC scores remain weak (0.572–0.604). Thus, the high within-PhiUSIIL cross-validation scores did not transfer well to this external sample. This is evidence of poor transfer in the tested setting, not a measurement of live-web accuracy or proof that domain shift alone caused the degradation.
 
-The 95% F1 intervals are percentile bootstrap intervals resampling registered domains. They are conditional on this one selected sample and the fitted models; they do not capture uncertainty from dataset choice, label generation, or refitting the training process. See [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md) and [`results/deepurlbench_external_evaluation.json`](results/deepurlbench_external_evaluation.json) for the sampling audit and full metrics.
+The 95% F1 intervals are percentile bootstrap intervals that resample registered domains and keep all sampled URLs from each selected domain together. They are wide and conditional on this one sample and the fitted models; they do not capture uncertainty from dataset choice, label generation, or refitting the training process. Although the median and 95th percentile are one URL per domain, one domain contributes 919 URLs (10.5% of the test sample). We should run one-URL-per-domain and leave-largest-domain-out sensitivity analyses before treating the point estimates as stable. See [`dataset_audit_deepurlbench.md`](dataset_audit_deepurlbench.md) and [`results/deepurlbench_external_evaluation.json`](results/deepurlbench_external_evaluation.json) for the sampling audit and full metrics.
 
 ## Discussion (draft)
 
@@ -36,10 +36,10 @@ The practical takeaway is not that these models are useless in every setting, no
 ## Limitations (draft)
 
 1. **One external source and one fixed sample.** This evaluation uses a single deterministic sample from DeepURLBench. It should be repeated on at least one additional dataset whose examples and source are independently audited.
-2. **The sample's class balance is constructed, not a deployment estimate.** Sampling began with 5,000 rows per class, then URL/domain overlap removal, one-URL-per-domain selection, and conflicting-label removal changed the final test prevalence to 27.9% phishing. Precision, F1, and accuracy depend on prevalence; these values must not be interpreted as expected operational rates.
+2. **The sample's class balance is dataset-specific, not a deployment estimate.** We uniformly sampled URL rows from DeepURLBench's benign/phishing pool, then removed exact URL and PhiUSIIL-domain overlaps and duplicate canonical URLs. The final sample is 35.9% phishing, but that source-dataset rate is not an estimate of real-world traffic prevalence. Precision, F1, and accuracy depend on prevalence and must not be interpreted as expected operational rates.
 3. **Source and label differences are confounded.** DeepURLBench and PhiUSIIL are distinct datasets, but this does not isolate domain shift from differences in collection, time, URL composition, or label-generation procedures. DeepURLBench's paper describes labels based on VirusTotal vendor verdicts and quality thresholds; its `benign` label means no selected high-quality vendor flagged the URL under that procedure, not independently confirmed harmlessness. The UCI PhiUSIIL summary confirms the binary label meanings but does not specify the exact per-URL source/verification rule. Until the full PhiUSIIL paper is checked, the two datasets' ground-truth procedures cannot be assumed equivalent. UrlXplain did not independently verify either dataset's labels.
 4. **Not a future-only temporal test.** DeepURLBench `first_seen` dates span 2011-08-11 to 2023-03-06, but PhiUSIIL does not provide corresponding per-row timestamps for this experiment. The test therefore cannot support a claim about future-only detection.
-5. **Uncertainty is conditional.** The domain bootstrap captures variation across the sampled test domains, conditional on the fixed sample and fitted models. It does not account for training-set sampling, model refitting, dataset-source uncertainty, or uncertainty in ground-truth labels.
+5. **Uncertainty is conditional and clusters are uneven.** The domain bootstrap captures variation across the sampled test domains, conditional on the fixed sample and fitted models. One eTLD+1 contributes 919 URLs, which may strongly influence URL-weighted metrics; the proposed one-URL-per-domain and leave-largest-domain-out sensitivity analyses are not yet complete. The bootstrap also does not account for training-set sampling, model refitting, dataset-source uncertainty, or uncertainty in labels.
 6. **Fixed threshold and model scope.** The threshold was fixed at 0.5 and was not tuned on the external test. The result covers three URL-feature classifiers, not Google Safe Browsing or the complete hybrid service. A future operating threshold must be selected using a separate validation set and then evaluated once on a held-out test set.
 7. **License and reproducibility constraints.** The DeepURLBench card lists CC BY-NC 4.0. Cite the source, do not redistribute the raw file, and confirm compatibility with the intended venue or supervisor before publication. The downloaded source file is ignored by Git; reproduction requires authorized access to the same data and the documented version/hash.
 
@@ -47,7 +47,7 @@ The practical takeaway is not that these models are useless in every setting, no
 
 - Obtain and read the full PhiUSIIL source paper; verify its exact URL collection and label-assignment procedure. The accessible UCI summary does not supply that level of detail. The currently verified comparison is recorded in [`label_provenance.md`](label_provenance.md).
 - Treat DeepURLBench's labels as the authors' VirusTotal-based heuristic labels, not perfect ground truth. Do not infer more than the sources state.
-- Audit and evaluate a second independently sourced dataset; publish its inclusion/exclusion rules before looking at model results where practical.
+- Run the planned one-URL-per-domain and leave-largest-domain-out sensitivity analyses on DeepURLBench, then audit and evaluate a second independently sourced dataset; publish its inclusion/exclusion rules before looking at model results where practical.
 - Keep external data for final testing. If selecting a different decision threshold, choose it on training/validation data only, never by optimizing this reported test.
 - Add a related-work section using sources you have personally checked, and cite the original datasets and feature/model methods.
 - Ask a supervisor, librarian, or venue contact to confirm citation and non-commercial license compatibility. This is research guidance, not legal advice.

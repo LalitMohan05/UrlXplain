@@ -31,12 +31,12 @@ def _canonical_url(url: str) -> str:
         return str(url).strip().lower()
 
 
-def _stratified_url_sample(parquet_path: str | Path, sample_per_class: int, seed: int):
-    """Select a deterministic uniform row sample per label using random priorities."""
-    if sample_per_class < 1:
-        raise ValueError("sample_per_class must be positive")
+def _uniform_url_sample(parquet_path: str | Path, sample_size: int, seed: int):
+    """Select a deterministic uniform row sample across benign and phishing URLs."""
+    if sample_size < 1:
+        raise ValueError("sample_size must be positive")
     rng = np.random.default_rng(seed)
-    state = {label: {"priorities": np.empty(0), "urls": [], "dates": []} for label in TARGET_LABELS}
+    current = {"priorities": np.empty(0), "urls": [], "labels": [], "dates": []}
     parquet = pq.ParquetFile(parquet_path)
     total_rows = 0
     for batch in parquet.iter_batches(columns=["url", "label", "first_seen"], batch_size=250_000):
@@ -44,67 +44,77 @@ def _stratified_url_sample(parquet_path: str | Path, sample_per_class: int, seed
         urls = batch.column("url").to_pylist()
         labels = np.asarray(batch.column("label").to_pylist(), dtype=object)
         dates = batch.column("first_seen").to_pylist()
+        positions = np.flatnonzero(np.isin(labels, TARGET_LABELS))
+        if not len(positions):
+            continue
         priorities = rng.random(batch.num_rows)
-        for label, current in state.items():
-            positions = np.flatnonzero(labels == label)
-            if not len(positions):
-                continue
-            local_count = min(sample_per_class, len(positions))
-            local = positions[np.argpartition(priorities[positions], local_count - 1)[:local_count]]
-            merged_priorities = np.concatenate((current["priorities"], priorities[local]))
-            merged_urls = current["urls"] + [urls[index] for index in local]
-            merged_dates = current["dates"] + [dates[index] for index in local]
-            keep_count = min(sample_per_class, len(merged_priorities))
-            keep = np.argpartition(merged_priorities, keep_count - 1)[:keep_count]
-            current["priorities"] = merged_priorities[keep]
-            current["urls"] = [merged_urls[index] for index in keep]
-            current["dates"] = [merged_dates[index] for index in keep]
-    for values in state.values():
-        values.pop("priorities")
-    return state, total_rows
+        local_count = min(sample_size, len(positions))
+        local = positions[np.argpartition(priorities[positions], local_count - 1)[:local_count]]
+        merged_priorities = np.concatenate((current["priorities"], priorities[local]))
+        merged_urls = current["urls"] + [urls[index] for index in local]
+        merged_labels = current["labels"] + [labels[index] for index in local]
+        merged_dates = current["dates"] + [dates[index] for index in local]
+        keep_count = min(sample_size, len(merged_priorities))
+        keep = np.argpartition(merged_priorities, keep_count - 1)[:keep_count]
+        current = {
+            "priorities": merged_priorities[keep],
+            "urls": [merged_urls[index] for index in keep],
+            "labels": [merged_labels[index] for index in keep],
+            "dates": [merged_dates[index] for index in keep],
+        }
+    current.pop("priorities")
+    return current, total_rows
 
 
 def _build_domain_disjoint_test(sampled, train_urls, train_domains, extractor):
-    test_rows = []
     audit = {
-        "by_label": {
-            label: {"sampled_rows": len(sampled[label]["urls"]), "exact_url_overlap_rows": 0, "training_domain_overlap_rows": 0, "duplicate_external_urls": 0}
+        "sampled_rows_by_label": {
+            label: int(np.count_nonzero(np.asarray(sampled["labels"]) == label))
             for label in TARGET_LABELS
         },
-        "domains_with_both_labels_removed": 0,
+        "by_label": {
+            label: {"sampled_rows": 0, "exact_url_overlap_rows": 0, "training_domain_overlap_rows": 0, "duplicate_external_urls": 0}
+            for label in TARGET_LABELS
+        },
+        "canonical_urls_with_both_labels_removed": 0,
+        "domains_with_both_labels_retained": 0,
+        "missing_host_rows_removed": 0,
     }
-    for label in TARGET_LABELS:
-        seen_urls = set()
-        seen_domains = set()
-        for url, first_seen in zip(sampled[label]["urls"], sampled[label]["dates"]):
-            canonical = _canonical_url(url)
-            domain = _registered_domain(url, extractor)
-            if canonical in train_urls:
-                audit["by_label"][label]["exact_url_overlap_rows"] += 1
-                continue
-            if domain in train_domains:
-                audit["by_label"][label]["training_domain_overlap_rows"] += 1
-                continue
-            if canonical in seen_urls:
-                audit["by_label"][label]["duplicate_external_urls"] += 1
-                continue
-            if domain in seen_domains:
-                continue
-            seen_urls.add(canonical)
-            seen_domains.add(domain)
-            test_rows.append({"url": url, "label": label, "first_seen": first_seen, "registered_domain": domain})
-    frame = pd.DataFrame(test_rows)
+    test_rows = {}
+    conflicting_urls = set()
+    for url, label, first_seen in zip(sampled["urls"], sampled["labels"], sampled["dates"]):
+        audit["by_label"][label]["sampled_rows"] += 1
+        canonical = _canonical_url(url)
+        domain = _registered_domain(url, extractor)
+        if canonical in train_urls:
+            audit["by_label"][label]["exact_url_overlap_rows"] += 1
+            continue
+        if domain in train_domains:
+            audit["by_label"][label]["training_domain_overlap_rows"] += 1
+            continue
+        if domain == "<missing-host>":
+            audit["missing_host_rows_removed"] += 1
+            continue
+        if canonical in test_rows:
+            audit["by_label"][label]["duplicate_external_urls"] += 1
+            if test_rows[canonical]["label"] != label:
+                conflicting_urls.add(canonical)
+            continue
+        test_rows[canonical] = {
+            "url": url,
+            "label": label,
+            "first_seen": first_seen,
+            "registered_domain": domain,
+        }
+    audit["canonical_urls_with_both_labels_removed"] = len(conflicting_urls)
+    frame = pd.DataFrame([row for canonical, row in test_rows.items() if canonical not in conflicting_urls])
     if frame.empty:
         raise ValueError("No domain-disjoint external URLs remain after overlap filtering")
-    conflicting_domains = set(
-        frame.groupby("registered_domain")["label"].nunique().loc[lambda counts: counts > 1].index
-    )
-    audit["domains_with_both_labels_removed"] = len(conflicting_domains)
-    if conflicting_domains:
-        frame = frame[~frame["registered_domain"].isin(conflicting_domains)].copy()
+    domains_with_both_labels = frame.groupby("registered_domain")["label"].nunique().gt(1)
+    audit["domains_with_both_labels_retained"] = int(domains_with_both_labels.sum())
     counts = frame["label"].value_counts().to_dict()
     if any(counts.get(label, 0) < 100 for label in TARGET_LABELS):
-        raise ValueError(f"Need at least 100 unseen registered domains per class; obtained {counts}")
+        raise ValueError(f"Need at least 100 unseen-domain URLs per class; obtained {counts}")
     return frame.reset_index(drop=True), audit
 
 
@@ -139,7 +149,7 @@ def evaluate_deepurlbench(
     phiusiil_path: str | Path,
     deepurlbench_path: str | Path,
     output: str | Path,
-    sample_per_class: int = 5000,
+    sample_size: int = 10000,
     sampling_seed: int = 42026,
     bootstrap_repetitions: int = 2000,
 ):
@@ -151,7 +161,7 @@ def evaluate_deepurlbench(
     train_urls = {_canonical_url(url) for url in phi_urls}
     train_domains = {_registered_domain(url, extractor) for url in phi_urls}
 
-    sampled, dataset_rows = _stratified_url_sample(deepurlbench_path, sample_per_class, sampling_seed)
+    sampled, dataset_rows = _uniform_url_sample(deepurlbench_path, sample_size, sampling_seed)
     test, sampling_audit = _build_domain_disjoint_test(sampled, train_urls, train_domains, extractor)
     X_test = pd.DataFrame(
         [extract_features(url) for url in test["url"]],
@@ -179,6 +189,7 @@ def evaluate_deepurlbench(
         }
 
     counts = test["label"].value_counts().to_dict()
+    domain_cluster_sizes = test.groupby("registered_domain").size()
     always_phishing_baseline = _research_metrics(actual, np.ones(len(actual), dtype=float))
     always_benign_baseline = _research_metrics(actual, np.zeros(len(actual), dtype=float))
     result = {
@@ -196,13 +207,20 @@ def evaluate_deepurlbench(
         "deepurlbench_malware_rows_excluded": True,
         "feature_count": len(FEATURE_NAMES),
         "sampling": {
-            "strategy": "deterministic, label-stratified uniform row sample by seeded random priorities; remove exact canonical URL and training eTLD+1 overlap; retain one URL per unseen eTLD+1; remove eTLD+1 groups carrying both labels",
-            "sample_per_class_before_filtering": sample_per_class,
+            "strategy": "deterministic uniform row sample across benign and phishing labels by seeded random priorities; remove exact canonical URL and training eTLD+1 overlap; deduplicate canonical URLs; retain all sampled URLs from unseen domains, including domains with mixed URL labels",
+            "sample_size_before_filtering": sample_size,
             "seed": sampling_seed,
-            "sampled_rows": {label: int(sampling_audit["by_label"][label]["sampled_rows"]) for label in TARGET_LABELS},
+            "sampled_rows_by_label": sampling_audit["sampled_rows_by_label"],
             "overlap_audit": sampling_audit,
             "test_rows_by_label": {label: int(counts.get(label, 0)) for label in TARGET_LABELS},
+            "test_rows": int(len(test)),
+            "test_unique_canonical_urls": int(test["url"].map(_canonical_url).nunique()),
             "test_registered_domains": int(test["registered_domain"].nunique()),
+            "urls_per_registered_domain": {
+                "median": float(domain_cluster_sizes.median()),
+                "p95": float(domain_cluster_sizes.quantile(0.95)),
+                "max": int(domain_cluster_sizes.max()),
+            },
             "first_seen_min": str(test["first_seen"].min()),
             "first_seen_max": str(test["first_seen"].max()),
         },
@@ -216,7 +234,7 @@ def evaluate_deepurlbench(
             "always_benign": always_benign_baseline,
         },
         "bootstrap": {
-            "unit": "registered domain (eTLD+1); one test URL per domain",
+            "unit": "registered domain (eTLD+1); all sampled URL rows for a selected domain are resampled together",
             "repetitions": bootstrap_repetitions,
             "seed": 2026,
             "confidence_level": 0.95,
@@ -235,7 +253,7 @@ if __name__ == "__main__":
     parser.add_argument("--phiusiil", required=True)
     parser.add_argument("--deepurlbench", required=True)
     parser.add_argument("--output", default="/app/artifacts/deepurlbench_external_evaluation.json")
-    parser.add_argument("--sample-per-class", type=int, default=5000)
+    parser.add_argument("--sample-size", type=int, default=10000)
     parser.add_argument("--sampling-seed", type=int, default=42026)
     parser.add_argument("--bootstrap-repetitions", type=int, default=2000)
     args = parser.parse_args()
@@ -243,7 +261,7 @@ if __name__ == "__main__":
         args.phiusiil,
         args.deepurlbench,
         args.output,
-        args.sample_per_class,
+        args.sample_size,
         args.sampling_seed,
         args.bootstrap_repetitions,
     )
